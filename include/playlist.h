@@ -85,6 +85,7 @@ OpStatus playlist_add_at_position(MusicPlaylist *pl, const char *title, const ch
 /* Deletion operations */
 OpStatus playlist_delete_current(MusicPlaylist *pl);
 OpStatus playlist_delete_by_title(MusicPlaylist *pl, const char *title);
+OpStatus playlist_delete_by_title_and_artist(MusicPlaylist *pl, const char *title, const char *artist);
 OpStatus playlist_delete_by_position(MusicPlaylist *pl, int position);
 void playlist_clear(MusicPlaylist *pl);
 
@@ -94,6 +95,7 @@ OpStatus playlist_stop(MusicPlaylist *pl);
 OpStatus playlist_next_song(MusicPlaylist *pl);
 OpStatus playlist_prev_song(MusicPlaylist *pl);
 OpStatus playlist_play_by_title(MusicPlaylist *pl, const char *title);
+OpStatus playlist_play_by_title_and_artist(MusicPlaylist *pl, const char *title, const char *artist);
 OpStatus playlist_play_by_position(MusicPlaylist *pl, int position);
 RepeatMode playlist_cycle_repeat_mode(MusicPlaylist *pl);
 
@@ -104,7 +106,9 @@ OpStatus playlist_shuffle(MusicPlaylist *pl);
 
 /* Search & inspection helpers */
 SongNode *playlist_find_by_title(const MusicPlaylist *pl, const char *title);
+SongNode *playlist_find_by_title_and_artist(const MusicPlaylist *pl, const char *title, const char *artist);
 int playlist_find_position_by_title(const MusicPlaylist *pl, const char *title);
+int playlist_find_position_by_title_and_artist(const MusicPlaylist *pl, const char *title, const char *artist);
 int playlist_get_current_position(const MusicPlaylist *pl);
 int playlist_get_total_duration_sec(const MusicPlaylist *pl);
 bool playlist_verify_integrity(const MusicPlaylist *pl);

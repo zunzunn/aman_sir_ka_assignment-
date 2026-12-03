@@ -50,19 +50,23 @@ static bool equals_ignore_case(const char *a, const char *b) {
     return *a == '\0' && *b == '\0';
 }
 
-static bool is_duplicate(const MusicPlaylist *pl, const char *clean_title, const char *clean_artist) {
-    if (pl->head == NULL) {
-        return false;
+static SongNode *find_node(const MusicPlaylist *pl, const char *clean_title, const char *clean_artist) {
+    if (pl == NULL || pl->head == NULL || clean_title == NULL || clean_title[0] == '\0') {
+        return NULL;
     }
     SongNode *iter = pl->head;
     for (int i = 0; i < pl->count; ++i) {
         if (equals_ignore_case(iter->title, clean_title) &&
-            equals_ignore_case(iter->artist, clean_artist)) {
-            return true;
+            (clean_artist == NULL || equals_ignore_case(iter->artist, clean_artist))) {
+            return iter;
         }
         iter = iter->next;
     }
-    return false;
+    return NULL;
+}
+
+static bool is_duplicate(const MusicPlaylist *pl, const char *clean_title, const char *clean_artist) {
+    return find_node(pl, clean_title, clean_artist) != NULL;
 }
 
 static OpStatus validate_new_song(const MusicPlaylist *pl,
@@ -101,6 +105,38 @@ static void insert_into_empty(MusicPlaylist *pl, SongNode *node) {
     pl->head = node;
     pl->current = node;
     pl->count = 1;
+}
+
+static OpStatus prepare_new_song_node(MusicPlaylist *pl,
+                                      const char *title,
+                                      const char *artist,
+                                      int duration_sec,
+                                      SongNode **out_node) {
+    char clean_title[MAX_TITLE_LEN];
+    char clean_artist[MAX_ARTIST_LEN];
+    trim_copy(title, clean_title, sizeof(clean_title));
+    trim_copy(artist, clean_artist, sizeof(clean_artist));
+
+    OpStatus check = validate_new_song(pl, clean_title, clean_artist, duration_sec);
+    if (check != OP_OK) {
+        return check;
+    }
+
+    SongNode *node = create_song_node(pl->next_song_id, clean_title, clean_artist, duration_sec);
+    if (node == NULL) {
+        return OP_ALLOC_FAILED;
+    }
+    pl->next_song_id += 1;
+    *out_node = node;
+    return OP_OK;
+}
+
+static void link_node_between(MusicPlaylist *pl, SongNode *node, SongNode *prev_node, SongNode *next_node) {
+    node->prev = prev_node;
+    node->next = next_node;
+    prev_node->next = node;
+    next_node->prev = node;
+    pl->count += 1;
 }
 
 static SongNode *get_node_at_position(const MusicPlaylist *pl, int position) {
@@ -180,96 +216,51 @@ bool playlist_is_full(const MusicPlaylist *pl) {
 }
 
 OpStatus playlist_add_at_end(MusicPlaylist *pl, const char *title, const char *artist, int duration_sec) {
-    char clean_title[MAX_TITLE_LEN];
-    char clean_artist[MAX_ARTIST_LEN];
-    trim_copy(title, clean_title, sizeof(clean_title));
-    trim_copy(artist, clean_artist, sizeof(clean_artist));
-
-    OpStatus check = validate_new_song(pl, clean_title, clean_artist, duration_sec);
-    if (check != OP_OK) {
-        return check;
+    SongNode *node = NULL;
+    OpStatus status = prepare_new_song_node(pl, title, artist, duration_sec, &node);
+    if (status != OP_OK) {
+        return status;
     }
-
-    SongNode *node = create_song_node(pl->next_song_id, clean_title, clean_artist, duration_sec);
-    if (node == NULL) {
-        return OP_ALLOC_FAILED;
-    }
-    pl->next_song_id += 1;
 
     if (pl->head == NULL) {
         insert_into_empty(pl, node);
         return OP_OK;
     }
 
-    SongNode *tail = pl->head->prev;
-    node->next = pl->head;
-    node->prev = tail;
-    tail->next = node;
-    pl->head->prev = node;
-    pl->count += 1;
+    link_node_between(pl, node, pl->head->prev, pl->head);
     return OP_OK;
 }
 
 OpStatus playlist_add_at_beginning(MusicPlaylist *pl, const char *title, const char *artist, int duration_sec) {
-    char clean_title[MAX_TITLE_LEN];
-    char clean_artist[MAX_ARTIST_LEN];
-    trim_copy(title, clean_title, sizeof(clean_title));
-    trim_copy(artist, clean_artist, sizeof(clean_artist));
-
-    OpStatus check = validate_new_song(pl, clean_title, clean_artist, duration_sec);
-    if (check != OP_OK) {
-        return check;
+    SongNode *node = NULL;
+    OpStatus status = prepare_new_song_node(pl, title, artist, duration_sec, &node);
+    if (status != OP_OK) {
+        return status;
     }
-
-    SongNode *node = create_song_node(pl->next_song_id, clean_title, clean_artist, duration_sec);
-    if (node == NULL) {
-        return OP_ALLOC_FAILED;
-    }
-    pl->next_song_id += 1;
 
     if (pl->head == NULL) {
         insert_into_empty(pl, node);
         return OP_OK;
     }
 
-    SongNode *tail = pl->head->prev;
-    node->next = pl->head;
-    node->prev = tail;
-    tail->next = node;
-    pl->head->prev = node;
+    link_node_between(pl, node, pl->head->prev, pl->head);
     pl->head = node; /* New node becomes the head of the circular list */
-    pl->count += 1;
     return OP_OK;
 }
 
 OpStatus playlist_add_after_current(MusicPlaylist *pl, const char *title, const char *artist, int duration_sec) {
-    char clean_title[MAX_TITLE_LEN];
-    char clean_artist[MAX_ARTIST_LEN];
-    trim_copy(title, clean_title, sizeof(clean_title));
-    trim_copy(artist, clean_artist, sizeof(clean_artist));
-
-    OpStatus check = validate_new_song(pl, clean_title, clean_artist, duration_sec);
-    if (check != OP_OK) {
-        return check;
+    SongNode *node = NULL;
+    OpStatus status = prepare_new_song_node(pl, title, artist, duration_sec, &node);
+    if (status != OP_OK) {
+        return status;
     }
-
-    SongNode *node = create_song_node(pl->next_song_id, clean_title, clean_artist, duration_sec);
-    if (node == NULL) {
-        return OP_ALLOC_FAILED;
-    }
-    pl->next_song_id += 1;
 
     if (pl->head == NULL || pl->current == NULL) {
         insert_into_empty(pl, node);
         return OP_OK;
     }
 
-    SongNode *after = pl->current->next;
-    node->prev = pl->current;
-    node->next = after;
-    pl->current->next = node;
-    after->prev = node;
-    pl->count += 1;
+    link_node_between(pl, node, pl->current, pl->current->next);
     return OP_OK;
 }
 
@@ -288,30 +279,14 @@ OpStatus playlist_add_at_position(MusicPlaylist *pl,
         return playlist_add_at_end(pl, title, artist, duration_sec);
     }
 
-    char clean_title[MAX_TITLE_LEN];
-    char clean_artist[MAX_ARTIST_LEN];
-    trim_copy(title, clean_title, sizeof(clean_title));
-    trim_copy(artist, clean_artist, sizeof(clean_artist));
-
-    OpStatus check = validate_new_song(pl, clean_title, clean_artist, duration_sec);
-    if (check != OP_OK) {
-        return check;
+    SongNode *node = NULL;
+    OpStatus status = prepare_new_song_node(pl, title, artist, duration_sec, &node);
+    if (status != OP_OK) {
+        return status;
     }
-
-    SongNode *node = create_song_node(pl->next_song_id, clean_title, clean_artist, duration_sec);
-    if (node == NULL) {
-        return OP_ALLOC_FAILED;
-    }
-    pl->next_song_id += 1;
 
     SongNode *prev_node = get_node_at_position(pl, position - 1);
-    SongNode *next_node = prev_node->next;
-
-    node->prev = prev_node;
-    node->next = next_node;
-    prev_node->next = node;
-    next_node->prev = node;
-    pl->count += 1;
+    link_node_between(pl, node, prev_node, prev_node->next);
     return OP_OK;
 }
 
@@ -323,7 +298,11 @@ OpStatus playlist_delete_current(MusicPlaylist *pl) {
     return OP_OK;
 }
 
-OpStatus playlist_delete_by_title(MusicPlaylist *pl, const char *title) {
+static OpStatus find_matching_song(const MusicPlaylist *pl,
+                                    const char *title,
+                                    const char *artist,
+                                    bool require_artist,
+                                    SongNode **out_node) {
     if (playlist_is_empty(pl)) {
         return OP_EMPTY_PLAYLIST;
     }
@@ -332,9 +311,40 @@ OpStatus playlist_delete_by_title(MusicPlaylist *pl, const char *title) {
     if (clean_title[0] == '\0') {
         return OP_INVALID_INPUT;
     }
-    SongNode *target = playlist_find_by_title(pl, clean_title);
-    if (target == NULL) {
+
+    char clean_artist[MAX_ARTIST_LEN];
+    const char *artist_filter = NULL;
+    if (require_artist) {
+        trim_copy(artist, clean_artist, sizeof(clean_artist));
+        if (clean_artist[0] == '\0') {
+            return OP_INVALID_INPUT;
+        }
+        artist_filter = clean_artist;
+    }
+
+    SongNode *found = find_node(pl, clean_title, artist_filter);
+    if (found == NULL) {
         return OP_NOT_FOUND;
+    }
+    *out_node = found;
+    return OP_OK;
+}
+
+OpStatus playlist_delete_by_title(MusicPlaylist *pl, const char *title) {
+    SongNode *target = NULL;
+    OpStatus status = find_matching_song(pl, title, NULL, false, &target);
+    if (status != OP_OK) {
+        return status;
+    }
+    delete_node(pl, target);
+    return OP_OK;
+}
+
+OpStatus playlist_delete_by_title_and_artist(MusicPlaylist *pl, const char *title, const char *artist) {
+    SongNode *target = NULL;
+    OpStatus status = find_matching_song(pl, title, artist, true, &target);
+    if (status != OP_OK) {
+        return status;
     }
     delete_node(pl, target);
     return OP_OK;
@@ -422,17 +432,21 @@ OpStatus playlist_prev_song(MusicPlaylist *pl) {
 }
 
 OpStatus playlist_play_by_title(MusicPlaylist *pl, const char *title) {
-    if (playlist_is_empty(pl)) {
-        return OP_EMPTY_PLAYLIST;
+    SongNode *found = NULL;
+    OpStatus status = find_matching_song(pl, title, NULL, false, &found);
+    if (status != OP_OK) {
+        return status;
     }
-    char clean_title[MAX_TITLE_LEN];
-    trim_copy(title, clean_title, sizeof(clean_title));
-    if (clean_title[0] == '\0') {
-        return OP_INVALID_INPUT;
-    }
-    SongNode *found = playlist_find_by_title(pl, clean_title);
-    if (found == NULL) {
-        return OP_NOT_FOUND;
+    pl->current = found;
+    pl->playback_state = STATE_PLAYING;
+    return OP_OK;
+}
+
+OpStatus playlist_play_by_title_and_artist(MusicPlaylist *pl, const char *title, const char *artist) {
+    SongNode *found = NULL;
+    OpStatus status = find_matching_song(pl, title, artist, true, &found);
+    if (status != OP_OK) {
+        return status;
     }
     pl->current = found;
     pl->playback_state = STATE_PLAYING;
@@ -567,43 +581,46 @@ OpStatus playlist_shuffle(MusicPlaylist *pl) {
 }
 
 SongNode *playlist_find_by_title(const MusicPlaylist *pl, const char *title) {
-    if (playlist_is_empty(pl)) {
+    SongNode *found = NULL;
+    if (find_matching_song(pl, title, NULL, false, &found) != OP_OK) {
         return NULL;
     }
-    char clean_title[MAX_TITLE_LEN];
-    trim_copy(title, clean_title, sizeof(clean_title));
-    if (clean_title[0] == '\0') {
-        return NULL;
-    }
-
-    SongNode *iter = pl->head;
-    for (int i = 0; i < pl->count; ++i) {
-        if (equals_ignore_case(iter->title, clean_title)) {
-            return iter;
-        }
-        iter = iter->next;
-    }
-    return NULL;
+    return found;
 }
 
-int playlist_find_position_by_title(const MusicPlaylist *pl, const char *title) {
-    if (playlist_is_empty(pl)) {
-        return -1;
+SongNode *playlist_find_by_title_and_artist(const MusicPlaylist *pl, const char *title, const char *artist) {
+    SongNode *found = NULL;
+    if (find_matching_song(pl, title, artist, true, &found) != OP_OK) {
+        return NULL;
     }
-    char clean_title[MAX_TITLE_LEN];
-    trim_copy(title, clean_title, sizeof(clean_title));
-    if (clean_title[0] == '\0') {
+    return found;
+}
+
+static int find_position_internal(const MusicPlaylist *pl,
+                                  const char *title,
+                                  const char *artist,
+                                  bool require_artist) {
+    SongNode *target = NULL;
+    if (find_matching_song(pl, title, artist, require_artist, &target) != OP_OK) {
         return -1;
     }
 
     SongNode *iter = pl->head;
     for (int i = 1; i <= pl->count; ++i) {
-        if (equals_ignore_case(iter->title, clean_title)) {
+        if (iter == target) {
             return i;
         }
         iter = iter->next;
     }
     return -1;
+}
+
+int playlist_find_position_by_title(const MusicPlaylist *pl, const char *title) {
+    return find_position_internal(pl, title, NULL, false);
+}
+
+int playlist_find_position_by_title_and_artist(const MusicPlaylist *pl, const char *title, const char *artist) {
+    return find_position_internal(pl, title, artist, true);
 }
 
 int playlist_get_current_position(const MusicPlaylist *pl) {

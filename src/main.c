@@ -236,9 +236,10 @@ static void handle_delete_song(MusicPlaylist *pl) {
     printf("  1. Delete Current Song\n");
     printf("  2. Delete by Song Title\n");
     printf("  3. Delete by Position (1 to %d)\n", pl->count);
+    printf("  4. Delete by Song Title & Artist\n");
 
     int sub_choice = 0;
-    if (!read_int("Enter choice: ", &sub_choice) || sub_choice < 1 || sub_choice > 3) {
+    if (!read_int("Enter choice: ", &sub_choice) || sub_choice < 1 || sub_choice > 4) {
         printf("\n[!] Invalid deletion option.\n");
         return;
     }
@@ -253,7 +254,7 @@ static void handle_delete_song(MusicPlaylist *pl) {
             return;
         }
         status = playlist_delete_by_title(pl, title);
-    } else {
+    } else if (sub_choice == 3) {
         char pos_prompt[64];
         snprintf(pos_prompt, sizeof(pos_prompt), "Enter Position (1 to %d): ", pl->count);
         int pos = 0;
@@ -262,6 +263,15 @@ static void handle_delete_song(MusicPlaylist *pl) {
             return;
         }
         status = playlist_delete_by_position(pl, pos);
+    } else {
+        char title[MAX_TITLE_LEN];
+        char artist[MAX_ARTIST_LEN];
+        if (!read_line("Enter Song Title : ", title, sizeof(title)) ||
+            !read_line("Enter Artist     : ", artist, sizeof(artist))) {
+            printf("\n[!] Failed to read input.\n");
+            return;
+        }
+        status = playlist_delete_by_title_and_artist(pl, title, artist);
     }
 
     printf("\n%s %s\n", (status == OP_OK ? "[+]" : "[!]"), playlist_status_msg(status));
@@ -276,9 +286,10 @@ static void handle_search_and_play(MusicPlaylist *pl) {
     printf("\nSearch & Play by:\n");
     printf("  1. Song Title\n");
     printf("  2. Position (1 to %d)\n", pl->count);
+    printf("  3. Song Title & Artist\n");
 
     int sub_choice = 0;
-    if (!read_int("Enter choice: ", &sub_choice) || (sub_choice != 1 && sub_choice != 2)) {
+    if (!read_int("Enter choice: ", &sub_choice) || sub_choice < 1 || sub_choice > 3) {
         printf("\n[!] Invalid search option.\n");
         return;
     }
@@ -291,7 +302,7 @@ static void handle_search_and_play(MusicPlaylist *pl) {
             return;
         }
         status = playlist_play_by_title(pl, title);
-    } else {
+    } else if (sub_choice == 2) {
         char pos_prompt[64];
         snprintf(pos_prompt, sizeof(pos_prompt), "Enter Position (1 to %d): ", pl->count);
         int pos = 0;
@@ -300,6 +311,15 @@ static void handle_search_and_play(MusicPlaylist *pl) {
             return;
         }
         status = playlist_play_by_position(pl, pos);
+    } else {
+        char title[MAX_TITLE_LEN];
+        char artist[MAX_ARTIST_LEN];
+        if (!read_line("Enter Song Title : ", title, sizeof(title)) ||
+            !read_line("Enter Artist     : ", artist, sizeof(artist))) {
+            printf("\n[!] Failed to read input.\n");
+            return;
+        }
+        status = playlist_play_by_title_and_artist(pl, title, artist);
     }
 
     printf("\n%s %s\n", (status == OP_OK ? "[+]" : "[!]"), playlist_status_msg(status));

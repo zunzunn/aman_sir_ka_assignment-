@@ -252,6 +252,42 @@ static void test_move_reverse_and_shuffle(void) {
     playlist_destroy(&pl);
 }
 
+static void test_same_title_different_artists(void) {
+    MusicPlaylist pl;
+    playlist_init(&pl, DEFAULT_MAX_CAPACITY);
+
+    assert(playlist_add_at_end(&pl, "Hello", "Adele", 295) == OP_OK);
+    assert(playlist_add_at_end(&pl, "Hello", "Lionel Richie", 250) == OP_OK);
+    assert(playlist_add_at_end(&pl, "Other", "Someone", 180) == OP_OK);
+
+    /* Find by title & artist */
+    SongNode *second = playlist_find_by_title_and_artist(&pl, "  hello ", "lionel richie");
+    assert(second != NULL);
+    assert(strcmp(second->artist, "Lionel Richie") == 0);
+    assert(playlist_find_position_by_title_and_artist(&pl, "Hello", "Adele") == 1);
+    assert(playlist_find_position_by_title_and_artist(&pl, "Hello", "Lionel Richie") == 2);
+    assert(playlist_find_by_title_and_artist(&pl, "Hello", "Unknown") == NULL);
+    assert(playlist_find_by_title_and_artist(&pl, "Hello", "") == NULL);
+
+    /* Play second same-title song by title & artist */
+    assert(playlist_play_by_title_and_artist(&pl, "Hello", "") == OP_INVALID_INPUT);
+    assert(playlist_play_by_title_and_artist(&pl, "Hello", "Unknown") == OP_NOT_FOUND);
+    assert(playlist_play_by_title_and_artist(&pl, "Hello", "Lionel Richie") == OP_OK);
+    assert(pl.current == second);
+    assert(pl.playback_state == STATE_PLAYING);
+
+    /* Delete second same-title song by title & artist without affecting the first */
+    assert(playlist_delete_by_title_and_artist(&pl, "Hello", "") == OP_INVALID_INPUT);
+    assert(playlist_delete_by_title_and_artist(&pl, "Hello", "Unknown") == OP_NOT_FOUND);
+    assert(playlist_delete_by_title_and_artist(&pl, "Hello", "Lionel Richie") == OP_OK);
+    assert(pl.count == 2);
+    assert(playlist_find_by_title_and_artist(&pl, "Hello", "Lionel Richie") == NULL);
+    assert(playlist_find_by_title_and_artist(&pl, "Hello", "Adele") != NULL);
+    assert(playlist_verify_integrity(&pl));
+
+    playlist_destroy(&pl);
+}
+
 int main(void) {
     test_empty_edge_cases();
     test_validation_duplicate_and_full();
@@ -259,6 +295,7 @@ int main(void) {
     test_insertions_and_deletions();
     test_navigation_and_repeat_modes();
     test_move_reverse_and_shuffle();
+    test_same_title_different_artists();
 
     printf("All Circular Doubly Linked List MusicPlayer (C) tests passed!\n");
     return 0;
