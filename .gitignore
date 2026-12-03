@@ -1,0 +1,4 @@
+music_player
+test_playlist
+*.o
+.DS_Store
