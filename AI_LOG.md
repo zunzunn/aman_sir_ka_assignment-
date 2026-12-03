@@ -37,3 +37,12 @@
 - **C11 Port & Verification:** Replaced C++ classes/`std::string` with `struct SongNode`, bounded `char` arrays (`snprintf`/`trim_copy`), manual `malloc`/`free`, and `gcc -std=c11 -Wall -Wextra -Werror`.
 - **Code Walkthrough & Ownership:** *(Fill in which team member reviewed/modified which functions, e.g., pointer rewiring in `playlist_move_song` / `playlist_reverse`, custom sample songs, or additional test cases.)*
 - **Git Commit History:** *(Record your individual team commits when pushing to your GitHub repository.)*
+
+---
+
+## 4. `ring` Terminal UI Extension (Branch `feat/tui-ring`)
+
+- **Platform Shim (`include/term.h`, `src/term_win.c`, `src/term_posix.c`):** Raw mode, alternate screen, cursor hide/show, UTF-8 / VT processing on Windows, `ReadConsoleInputW` / `select` key input with byte-sequence decoding, monotonic clock, and `atexit` / signal / console-ctrl restoration.
+- **Frame & Theme (`include/frame.h`, `src/frame.c`, `include/theme.h`, `src/theme.c`):** Growable output buffer, UTF-8 display-width & truncation (`utf8_trunc`), dark/light palettes with truecolor / xterm-256 / `NO_COLOR` fallback, and Unicode/ASCII glyph sets.
+- **UI State & Renderer (`include/ui.h`, `src/ui.c`, `src/ui_view.c`, `src/tui_main.c`):** Single-key playback controls, simulated playback clock with auto-advance, ring visualization with windowing, scrollable queue, add/find/move/delete/clear prompts, help overlay, and CLI flags (`--theme`, `--ascii`, `--no-color`, `--sample`).
+- **Verification (`tests/test_ui.c`, `docs/tui-notes.md`, `Makefile`):** Pure unit tests for UTF-8 truncation, duration parsing, key decoding, layout/render smoke tests, and clock logic; verified `include/playlist.h` and `src/playlist.c` remain unchanged.

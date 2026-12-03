@@ -120,9 +120,38 @@ make run
 # Build and run all unit & edge-case tests
 make test
 
+# Build and run the full-screen terminal UI (`ring`)
+make tui
+make run-tui
+
+# Build and run the TUI unit tests
+make test-ui
+
 # Remove compiled binaries
 make clean
 ```
+
+### `ring` TUI Keybindings
+
+| Key | Action |
+|---|---|
+| `space` | Play / pause |
+| `x` | Stop playback |
+| `n` / `→`, `p` / `←` | Next / previous song |
+| `r` | Cycle repeat mode (`repeat all` → `repeat one` → `no repeat`) |
+| `s` / `v` | Shuffle / reverse playlist |
+| `j` / `↓`, `k` / `↑` | Move selection |
+| `g` / `G` | Jump selection to head / tail |
+| `enter` | Play selected song |
+| `a` | Add song wizard (title → artist → length → position) |
+| `d` / `D` | Delete selected / current song (with confirmation) |
+| `m` | Move selected song (`j`/`k` to position, `enter` to drop) |
+| `/` | Find and play by title |
+| `c` | Clear playlist (with confirmation) |
+| `l` | Load 6 sample songs |
+| `?` / `q` | Toggle help / quit |
+
+Flags: `--theme dark|light`, `--ascii`, `--no-color`, `--sample`, `--help`.
 
 Or compile manually with `gcc`:
 

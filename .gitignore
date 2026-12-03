@@ -1,4 +1,11 @@
 music_player
+music_player.exe
 test_playlist
+test_playlist.exe
+ring
+ring.exe
+test_ui
+test_ui.exe
 *.o
 .DS_Store
+references/
