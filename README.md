@@ -1,38 +1,26 @@
-# Music Playlist Player — Circular Doubly Linked List (CDLL)
+# ring
 
-**Course:** 1BAI303 · Data Structures and Applications (III Semester, 2026–27)  
-**Assessment:** Capstone AAT — Code a Data Structure into a Real-Life Application  
-**Language:** C11 (Pure manual pointer & `malloc`/`free` implementation)
+```
+╭─●──○──○──○──○──○─╮
+╰──────────────────╯
+```
 
----
+a quiet terminal music player, built on a circular doubly linked list.
 
-## 1. Problem Statement --
+course · 1BAI303 Data Structures and Applications, III semester, 2026–27
+assessment · Capstone AAT, code a data structure into a real-life application
+language · C11, manual pointers with `malloc` / `free`, no dependencies
 
-Modern music players (Spotify, Apple Music, VLC) need a responsive playback queue that lets listeners:
-- Play, pause, and stop the current track
-- Skip forward (**Next**) and backward (**Previous**) instantaneously
-- Loop seamlessly from the last song back to the first (**Repeat All**), loop one track (**Repeat One**), or stop at the boundary (**No Repeat**)
-- Insert songs anywhere (end, beginning, play-next after current song, or a specific position)
-- Delete tracks (even the currently playing track or single remaining track) without breaking playback
-- Reorder, reverse, shuffle, search, and inspect the queue in both forward and reverse order
-
----
-
-## 2. Why Circular Doubly Linked List (and Why Not Another Structure)?
-
-In this application, the **Circular Doubly Linked List** is the heart of the music player: every song is a `SongNode` containing `next` and `prev` pointers, `head->prev` points to the tail, and `tail->next` points back to `head`. Playback tracks a `current` pointer directly on the ring.
-
-| Data Structure | Next (`O(1)`) | Previous (`O(1)`) | Repeat-All Wrap (`tail -> head`) | Insert/Delete at Current | Why / Why Not Chosen |
-|---|---|---|---|---|---|
-| **Circular Doubly Linked List (Chosen)** | **Yes — `O(1)`** | **Yes — `O(1)`** | **Yes — `O(1)` (`tail->next == head`)** | **Yes — `O(1)`** | Natural fit for bidirectional, looping playback and mid-queue edits without shifting elements. |
-| **Dynamic / Static Array** | `O(1)` | `O(1)` | Modulo index | `O(n)` shifting | Inserting after current song or deleting from the middle requires shifting up to `n` elements. |
-| **Singly Linked List** | `O(1)` | **`O(n)`** | Not circular | `O(n)` to find `prev` | Going to the *Previous* song requires traversing from `head` every time (`O(n)`). |
-| **Circular Singly Linked List** | `O(1)` | **`O(n)`** | `O(1)` forward only | `O(n)` for `prev` | Supports Repeat All forward, but *Previous* track still takes `O(n)`. |
-| **Stack / Queue** | Restricted | Restricted | No | No mid-queue edit | Restricts access to top/ends; cannot jump, reorder, or traverse both ways freely. |
+<!-- SCREENSHOT: save your capture as docs/screenshot.png and this image will appear. -->
+<p align="center">
+  <img src="docs/screenshot.png" alt="ring, the terminal music player" width="720">
+</p>
 
 ---
 
-## 3. Data Structure Diagram
+## the idea
+
+a playback queue has to move forward, move back, and loop, all instantly. so every song is a node with `next` and `prev`, the last song points back to the first, and playback is just a `current` pointer travelling around the ring.
 
 ```text
          +------------------------------------------------------------------+
@@ -47,145 +35,138 @@ In this application, the **Circular Doubly Linked List** is the heart of the mus
 +--------------------------------------------------------------------+
 ```
 
-- **Empty list:** `head = NULL`, `current = NULL`, `count = 0`
-- **Single-node ring:** `head->next = head`, `head->prev = head`, `current = head`
-- **Non-empty ring:** `head->prev` is always the tail, `tail->next == head`, and every node satisfies `node->next->prev == node` and `node->prev->next == node`.
+- empty list: `head = NULL`, `current = NULL`, `count = 0`
+- one song: `head->next = head`, `head->prev = head`, `current = head`
+- otherwise: `head->prev` is the tail, `tail->next` is the head, and every node satisfies `node->next->prev == node` and `node->prev->next == node`
 
----
+## why this structure
 
-## 4. Operations & Time / Space Complexity
+| structure | next | previous | repeat-all wrap | edit at current | verdict |
+|---|---|---|---|---|---|
+| circular doubly linked list | O(1) | O(1) | O(1), `tail->next == head` | O(1) | chosen: bidirectional, looping, edits without shifting |
+| array | O(1) | O(1) | modulo index | O(n) shifting | inserting or deleting mid-queue moves up to n items |
+| singly linked list | O(1) | O(n) | not circular | O(n) to find `prev` | previous means walking from the head |
+| circular singly linked list | O(1) | O(n) | forward only | O(n) for `prev` | wraps, but cannot step back cheaply |
+| stack / queue | restricted | restricted | no | no | cannot jump, reorder, or walk both ways |
 
-Let `n` be the number of songs currently in the playlist.
+## the player
 
-| Operation | Function in `playlist.c` | Time Complexity | Space Complexity | Notes |
+ring is a full-screen terminal interface over the same playlist. it shows the now playing track, the ring itself with the current song lit, the queue, and a single line of keys. playback is simulated, there is no audio.
+
+| key | action |
+|---|---|
+| `space` | play / pause |
+| `n` `→` | next |
+| `p` `←` | previous |
+| `r` | repeat: all, one, none |
+| `s` | shuffle |
+| `v` | reverse |
+| `j` `k` `↓` `↑` | move the selection |
+| `enter` | play the selected song |
+| `a` | add a song |
+| `d` | delete the selected song |
+| `m` | move the selected song |
+| `/` | find a song by title |
+| `c` | clear the queue |
+| `l` | load six sample songs |
+| `?` | help |
+| `q` | quit |
+
+options: `--theme dark|light`, `--ascii`, `--no-color`, `--sample`
+
+needs a terminal at least 60 × 20. works in Windows Terminal, Linux terminals and tmux.
+
+## operations
+
+n is the number of songs in the playlist.
+
+| operation | function | time | space | notes |
 |---|---|---|---|---|
-| Next Song | `playlist_next_song()` | **O(1)** | O(1) | `current = current->next` (wraps in Repeat All) |
-| Previous Song | `playlist_prev_song()` | **O(1)** | O(1) | `current = current->prev` (wraps in Repeat All) |
-| Play / Pause / Stop | `playlist_play_pause()`, `playlist_stop()` | **O(1)** | O(1) | Updates playback state on `current` |
-| Cycle Repeat Mode | `playlist_cycle_repeat_mode()` | **O(1)** | O(1) | Cycles `REPEAT_ALL -> REPEAT_ONE -> NO_REPEAT` |
-| Add at Beginning / End / After Current | `playlist_add_at_beginning()`, `playlist_add_at_end()`, `playlist_add_after_current()` | **O(n)** (pointer splice is `O(1)`, duplicate check is `O(n)`) | O(1) | Duplicate check scans `n` songs; relinking pointers is `O(1)` |
-| Add at Position `k` | `playlist_add_at_position()` | **O(n)** | O(1) | Traverses shortest half (`min(k, n-k)`) + duplicate check |
-| Delete Current Song | `playlist_delete_current()` | **O(1)** | O(1) | Rewires `current->prev` and `current->next`, advances `current` |
-| Delete by Title | `playlist_delete_by_title()` | **O(n)** | O(1) | Linear search + `O(1)` pointer removal |
-| Delete by Position `k` | `playlist_delete_by_position()` | **O(n)** | O(1) | Traverses shortest direction (`head` or `tail`) + `O(1)` unlink |
-| Search & Play by Title | `playlist_play_by_title()` | **O(n)** | O(1) | Case-insensitive linear search on the ring |
-| Move / Reorder Song | `playlist_move_song()` | **O(n)** | O(1) | Unlinks node and splices at target position in-place |
-| Reverse Playlist | `playlist_reverse()` | **O(n)** | O(1) | Swaps `next` and `prev` pointers of all `n` nodes |
-| Shuffle Playlist | `playlist_shuffle()` | **O(n)** | O(n) | Fisher–Yates shuffle using a temporary `SongNode **` array (`malloc`/`free`) |
-| Display Forward / Reverse | `display_playlist_details()` | **O(n)** | O(1) | Traverses `next` from `head` or `prev` from `tail` |
-| Clear Playlist | `playlist_clear()` | **O(n)** | O(1) | Frees every `SongNode` cleanly via `free()` |
+| next song | `playlist_next_song()` | O(1) | O(1) | `current = current->next`, wraps in repeat all |
+| previous song | `playlist_prev_song()` | O(1) | O(1) | `current = current->prev`, wraps in repeat all |
+| play / pause / stop | `playlist_play_pause()`, `playlist_stop()` | O(1) | O(1) | updates playback state |
+| cycle repeat mode | `playlist_cycle_repeat_mode()` | O(1) | O(1) | all → one → none |
+| add at beginning / end / after current | `playlist_add_at_beginning()`, `playlist_add_at_end()`, `playlist_add_after_current()` | O(n) | O(1) | splice is O(1), duplicate check scans n |
+| add at position k | `playlist_add_at_position()` | O(n) | O(1) | walks the shorter half, plus duplicate check |
+| delete current | `playlist_delete_current()` | O(1) | O(1) | rewires neighbours, advances `current` |
+| delete by title | `playlist_delete_by_title()` | O(n) | O(1) | linear search, O(1) unlink |
+| delete by position k | `playlist_delete_by_position()` | O(n) | O(1) | walks from the nearer end, O(1) unlink |
+| search and play by title | `playlist_play_by_title()` | O(n) | O(1) | case-insensitive linear search |
+| move song | `playlist_move_song()` | O(n) | O(1) | unlinks and splices in place |
+| reverse | `playlist_reverse()` | O(n) | O(1) | swaps `next` and `prev` on every node |
+| shuffle | `playlist_shuffle()` | O(n) | O(n) | Fisher–Yates over a temporary `SongNode **` array |
+| display forward / reverse | `display_playlist_details()` | O(n) | O(1) | follows `next` from head or `prev` from tail |
+| clear | `playlist_clear()` | O(n) | O(1) | frees every node |
 
----
+## edge cases
 
-## 5. Edge Cases Handled
+- empty playlist: play, stop, next, previous, delete, search, move, reverse, shuffle and display return `OP_EMPTY_PLAYLIST` without touching a null pointer
+- full playlist: capacity is 50 by default, further inserts return `OP_FULL_PLAYLIST`
+- single node: `node->next` and `node->prev` both point to the node, and deleting it resets `head` and `current` to `NULL`
+- duplicates: a case-insensitive, whitespace-trimmed check on (title, artist) returns `OP_DUPLICATE_SONG`
+- not found: searching or deleting a missing title returns `OP_NOT_FOUND`
+- invalid input: empty titles or artists, durations of 0 or less, out-of-range positions and non-numeric menu input are rejected without crashing
+- repeat boundaries: no repeat stops at the tail on next and holds at the head on previous; repeat all wraps both ways
 
-- **Empty Playlist:** Play/Pause, Stop, Next, Previous, Delete, Search, Move, Reverse, Shuffle, and Display all return `OP_EMPTY_PLAYLIST` safely without null-pointer dereferences.
-- **Full Playlist:** Enforces `max_capacity` (default `50` songs) and rejects insertions with `OP_FULL_PLAYLIST`.
-- **Single-Node Circular Link:** Correctly maintains `node->next = node` and `node->prev = node` on insertion, traversal, and resets `head = current = NULL` on deletion.
-- **Duplicate Song Detection:** Case-insensitive and whitespace-trimmed check on `(title, artist)` prevents duplicate tracks (`OP_DUPLICATE_SONG`).
-- **Not Found:** Searching or deleting a non-existent title returns `OP_NOT_FOUND`.
-- **Invalid Input:** Rejects empty titles/artists, non-positive durations (`<= 0`), out-of-range positions, and non-numeric menu inputs (`fgets` + `strtol`) without crashing or infinite looping.
-- **Repeat Mode Boundaries:** `NO_REPEAT` stops cleanly at `tail` (Next) and holds at `head` (Previous), while `REPEAT_ALL` loops around `tail <-> head`.
-
----
-
-## 6. Project Structure
-
-```text
-dsa_assi/
-├── include/
-│   └── playlist.h          # SongNode struct, enums, and MusicPlaylist API
-├── src/
-│   ├── playlist.c          # Manual Circular Doubly Linked List implementation
-│   └── main.c              # Menu-driven terminal Music Player
-├── tests/
-│   └── test_playlist.c     # Automated unit & edge-case tests
-├── Makefile                # Build, run, and test targets
-├── README.md               # Project documentation
-├── AI_LOG.md               # AI usage log
-└── SLIDES_OUTLINE.md       # 7-slide presentation outline
-```
-
----
-
-## 7. Build, Run & Test
+## build, run, test
 
 ```bash
-# Build the music player
-make all
-
-# Run the interactive music player
-make run
-
-# Build and run all unit & edge-case tests
-make test
-
-# Build and run the full-screen terminal UI (`ring`)
-make tui
-make run-tui
-
-# Build and run the TUI unit tests
-make test-ui
-
-# Remove compiled binaries
+make all        # classic menu player        -> music_player
+make run        # run the classic menu player
+make tui        # the ring interface          -> ring
+make run-tui    # run ring with sample songs
+make test       # playlist unit and edge-case tests
+make test-ui    # interface tests
 make clean
 ```
 
-### `ring` TUI Keybindings
-
-| Key | Action |
-|---|---|
-| `space` | Play / pause |
-| `x` | Stop playback |
-| `n` / `→`, `p` / `←` | Next / previous song |
-| `r` | Cycle repeat mode (`repeat all` → `repeat one` → `no repeat`) |
-| `s` / `v` | Shuffle / reverse playlist |
-| `j` / `↓`, `k` / `↑` | Move selection |
-| `g` / `G` | Jump selection to head / tail |
-| `enter` | Play selected song |
-| `a` | Add song wizard (title → artist → length → position) |
-| `d` / `D` | Delete selected / current song (with confirmation) |
-| `m` | Move selected song (`j`/`k` to position, `enter` to drop) |
-| `/` | Find and play by title |
-| `c` | Clear playlist (with confirmation) |
-| `l` | Load 6 sample songs |
-| `?` / `q` | Toggle help / quit |
-
-Flags: `--theme dark|light`, `--ascii`, `--no-color`, `--sample`, `--help`.
-
-Or compile manually with `gcc`:
+or by hand:
 
 ```bash
 gcc -std=c11 -Wall -Wextra -Werror -Iinclude src/playlist.c src/main.c -o music_player
-./music_player
 ```
 
----
+all code builds clean under `-Wall -Wextra -Werror`.
 
-## 8. Sample Run
+## project layout
+
+```text
+.
+├── include/
+│   ├── playlist.h        SongNode, enums, MusicPlaylist API
+│   ├── term.h            terminal layer: raw mode, size, keys, clock
+│   ├── frame.h           output buffer
+│   ├── theme.h           palettes and glyphs
+│   └── ui.h              interface state and key handling
+├── src/
+│   ├── playlist.c        circular doubly linked list
+│   ├── main.c            classic menu player
+│   ├── tui_main.c        ring entry point
+│   ├── ui.c              keys, prompts, playback clock
+│   ├── ui_view.c         drawing
+│   ├── frame.c
+│   ├── theme.c
+│   ├── term_posix.c      Linux and macOS
+│   └── term_win.c        Windows
+├── tests/
+│   ├── test_playlist.c
+│   └── test_ui.c
+├── docs/
+│   └── screenshot.png
+├── Makefile
+├── README.md
+├── AI_LOG.md             AI usage log
+└── SLIDES_OUTLINE.md     presentation outline
+```
+
+## classic menu, sample run
+
+<details>
+<summary>show</summary>
 
 ```text
 ====================================================================
-          CIRCULAR DOUBLY LINKED LIST MUSIC PLAYER (C11)            
-====================================================================
- Status  : [EMPTY] No songs in queue
- Repeat  : REPEAT ALL (Circular)
- Queue   : 0 / 50 songs | Total: 00:00
---------------------------------------------------------------------
-Select an option (0-14): 3
-
-[!] Playlist is empty. Add songs first.
-
-Select an option (0-14): abc
-
-[!] Invalid input. Please enter a number between 0 and 14.
-
-Select an option (0-14): 14
-
-[+] Loaded 6 sample song(s) into the playlist.
-
-====================================================================
-          CIRCULAR DOUBLY LINKED LIST MUSIC PLAYER (C11)            
+          CIRCULAR DOUBLY LINKED LIST MUSIC PLAYER (C11)
 ====================================================================
  State   : [STOPPED]  |  Track 1 of 6  |  Repeat: REPEAT ALL (Circular)
  Playing : "Blinding Lights" - The Weeknd (03:20)
@@ -199,22 +180,22 @@ Display order (1 = Forward, 2 = Reverse): 1
 Pos  Title                     Artist                Length   Marker
 --------------------------------------------------------------------
 1    Blinding Lights           The Weeknd            03:20    HEAD, NOW PLAYING
-2    Bohemian Rhapsody         Queen                 05:54    
-3    Levitating                Dua Lipa              03:23    
-4    Starboy                   The Weeknd            03:50    
-5    Hotel California          Eagles                06:31    
+2    Bohemian Rhapsody         Queen                 05:54
+3    Levitating                Dua Lipa              03:23
+4    Starboy                   The Weeknd            03:50
+5    Hotel California          Eagles                06:31
 6    Midnight City             M83                   04:03    TAIL
 --------------------------------------------------------------------
 Circular Link: TAIL ("Midnight City")->next == HEAD ("Blinding Lights")
 ```
 
----
+</details>
 
-## 9. Team Members & Roles
+## team
 
-| # | Name | USN | Role & Viva Ownership |
+| # | name | USN | owns |
 |---|---|---|---|
-| 1 | Shourya | 1DS25AI098 | Core CDLL design: `SongNode` struct, `malloc`/`free`, all insertions (`add_at_beginning`, `add_at_end`, `add_after_current`, `add_at_position`), duplicate detection, `playlist_clear` |
-| 2 | Saket Kumar | 1DS25AI090 | Deletions and reordering: `delete_current`, `delete_by_title`, `delete_by_position`, `move_song`, `reverse`; single-node and empty-ring pointer handling |
-| 3 | Saloni Gupta | 1DS25AI091 | Playback engine: `next_song`, `prev_song`, `play_pause`, `stop`, repeat modes (All / One / None), `play_by_title` search, `shuffle` (Fisher–Yates) |
-| 4 | Ridima Jain | 1DS25AI087 | Menu CLI (`fgets`/`strtol` input validation), forward/reverse display, `test_playlist.c` unit and edge-case tests, Makefile, README, `AI_LOG.md` and slides |
+| 1 | Chunchun | zunzunn | core CDLL design: `SongNode`, `malloc` / `free`, all insertions (`add_at_beginning`, `add_at_end`, `add_after_current`, `add_at_position`), duplicate detection, `playlist_clear` |
+| 2 | Kachori_lover | doublerook777 | deletions and reordering: `delete_current`, `delete_by_title`, `delete_by_position`, `move_song`, `reverse`; single-node and empty-ring handling |
+| 3 | Topper#3 | 1DS25AI091 | playback engine: `next_song`, `prev_song`, `play_pause`, `stop`, repeat modes, `play_by_title`, `shuffle` (Fisher–Yates) |
+| 4 | Topper#2 | Logitghost | menu CLI (`fgets` / `strtol` validation), forward and reverse display, `test_playlist.c`, Makefile, README, `AI_LOG.md`, slides |
