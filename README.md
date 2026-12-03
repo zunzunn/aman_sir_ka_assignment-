@@ -1,4 +1,4 @@
-# ring
+# MUSIC PLAYER
 
 ```
 ╭─●──○──○──○──○──○─╮
@@ -197,5 +197,5 @@ Circular Link: TAIL ("Midnight City")->next == HEAD ("Blinding Lights")
 |---|---|---|---|
 | 1 | Chunchun | zunzunn | core CDLL design: `SongNode`, `malloc` / `free`, all insertions (`add_at_beginning`, `add_at_end`, `add_after_current`, `add_at_position`), duplicate detection, `playlist_clear` |
 | 2 | Kachori_lover | doublerook777 | deletions and reordering: `delete_current`, `delete_by_title`, `delete_by_position`, `move_song`, `reverse`; single-node and empty-ring handling |
-| 3 | Topper#3 | 1DS25AI091 | playback engine: `next_song`, `prev_song`, `play_pause`, `stop`, repeat modes, `play_by_title`, `shuffle` (Fisher–Yates) |
+| 3 | Topper#1 | 1DS25AI091 | playback engine: `next_song`, `prev_song`, `play_pause`, `stop`, repeat modes, `play_by_title`, `shuffle` (Fisher–Yates) |
 | 4 | Topper#2 | Logitghost | menu CLI (`fgets` / `strtol` validation), forward and reverse display, `test_playlist.c`, Makefile, README, `AI_LOG.md`, slides |
