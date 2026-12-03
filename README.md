@@ -183,10 +183,9 @@ Circular Link: TAIL ("Midnight City")->next == HEAD ("Blinding Lights")
 
 ## 9. Team Members & Roles
 
-> **Note:** Update the table below with your group's actual names, USNs, and specific contributions before submission.
-
 | # | Name | USN | Role & Viva Ownership |
 |---|---|---|---|
-| 1 | *Member 1 Name* | *1XX25AIXXX* | Core CDLL struct (`SongNode`, `malloc`/`free`, insertions, deletions) |
-| 2 | *Member 2 Name* | *1XX25AIXXX* | Playback controls (`playlist_next_song`, `playlist_prev_song`, repeat modes), search & reorder |
-| 3 | *Member 3 Name* | *1XX25AIXXX* | Menu CLI (`fgets`/`strtol` validation), edge-case testing, README & slides |
+| 1 | Shourya | 1DS25AI098 | Core CDLL design: `SongNode` struct, `malloc`/`free`, all insertions (`add_at_beginning`, `add_at_end`, `add_after_current`, `add_at_position`), duplicate detection, `playlist_clear` |
+| 2 | Saket Kumar | 1DS25AI090 | Deletions and reordering: `delete_current`, `delete_by_title`, `delete_by_position`, `move_song`, `reverse`; single-node and empty-ring pointer handling |
+| 3 | Saloni Gupta | 1DS25AI091 | Playback engine: `next_song`, `prev_song`, `play_pause`, `stop`, repeat modes (All / One / None), `play_by_title` search, `shuffle` (Fisher–Yates) |
+| 4 | Ridima Jain | 1DS25AI087 | Menu CLI (`fgets`/`strtol` input validation), forward/reverse display, `test_playlist.c` unit and edge-case tests, Makefile, README, `AI_LOG.md` and slides |
