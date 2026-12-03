@@ -6,7 +6,7 @@
 
 ---
 
-## 1. Problem Statement
+## 1. Problem Statement --
 
 Modern music players (Spotify, Apple Music, VLC) need a responsive playback queue that lets listeners:
 - Play, pause, and stop the current track
