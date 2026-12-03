@@ -51,6 +51,7 @@ static void test_empty_edge_cases(void) {
     assert(playlist_find_by_title(&pl, "Song") == NULL);
     assert(playlist_get_current_position(&pl) == 0);
     assert(playlist_get_total_duration_sec(&pl) == 0);
+    assert(playlist_cycle_repeat_mode(NULL) == REPEAT_ALL);
 
     playlist_destroy(&pl);
 }

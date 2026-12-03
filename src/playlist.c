@@ -452,6 +452,9 @@ OpStatus playlist_play_by_position(MusicPlaylist *pl, int position) {
 }
 
 RepeatMode playlist_cycle_repeat_mode(MusicPlaylist *pl) {
+    if (pl == NULL) {
+        return REPEAT_ALL;
+    }
     if (pl->repeat_mode == REPEAT_ALL) {
         pl->repeat_mode = REPEAT_ONE;
     } else if (pl->repeat_mode == REPEAT_ONE) {
