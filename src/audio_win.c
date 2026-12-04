@@ -26,6 +26,10 @@ void audio_shutdown(void) {
 }
 
 int audio_play(const char *file_path) {
+    return audio_play_at(file_path, 0);
+}
+
+int audio_play_at(const char *file_path, long offset_ms) {
     if (file_path == NULL || file_path[0] == '\0') {
         snprintf(g_last_error, sizeof(g_last_error), "no audio file path");
         return -1;
@@ -44,7 +48,13 @@ int audio_play(const char *file_path) {
         snprintf(g_last_error, sizeof(g_last_error), "mci open failed");
         return -1;
     }
-    if (mciSendStringA("play ring_track", NULL, 0, NULL) != 0) {
+    if (offset_ms > 0) {
+        mciSendStringA("set ring_track time format milliseconds", NULL, 0, NULL);
+        snprintf(cmd, sizeof(cmd), "play ring_track from %ld", offset_ms);
+    } else {
+        snprintf(cmd, sizeof(cmd), "play ring_track");
+    }
+    if (mciSendStringA(cmd, NULL, 0, NULL) != 0) {
         mciSendStringA("close ring_track", NULL, 0, NULL);
         snprintf(g_last_error, sizeof(g_last_error), "mci play failed");
         return -1;

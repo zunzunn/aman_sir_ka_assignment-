@@ -19,6 +19,10 @@ static UINT g_orig_in_cp = 0;
 static int g_initialized = 0;
 static wchar_t g_pending_surrogate = 0;
 
+int term_signal_exit(void) {
+    return 0;
+}
+
 static BOOL WINAPI win_ctrl_handler(DWORD ctrl_type) {
     switch (ctrl_type) {
         case CTRL_C_EVENT:

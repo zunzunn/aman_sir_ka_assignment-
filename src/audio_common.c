@@ -390,7 +390,7 @@ void audio_sync_init(AudioSync *sync) {
 }
 
 int audio_sync_update(AudioSync *sync, const MusicPlaylist *pl, unsigned int generation,
-                      char *err_buf, size_t err_size) {
+                      long elapsed_ms, char *err_buf, size_t err_size) {
     if (err_buf != NULL && err_size > 0) {
         err_buf[0] = '\0';
     }
@@ -419,7 +419,7 @@ int audio_sync_update(AudioSync *sync, const MusicPlaylist *pl, unsigned int gen
     if (pl->playback_state == STATE_PLAYING) {
         if (track_changed || sync->last_state == STATE_STOPPED) {
             if (pl->current->file_path[0] != '\0') {
-                if (audio_play(pl->current->file_path) != 0) {
+                if (audio_play_at(pl->current->file_path, 0) != 0) {
                     if (!sync->warned_error && err_buf != NULL && err_size > 0) {
                         snprintf(err_buf, err_size, "%s", audio_last_error());
                         sync->warned_error = 1;
@@ -434,17 +434,26 @@ int audio_sync_update(AudioSync *sync, const MusicPlaylist *pl, unsigned int gen
             }
         } else if (sync->last_state == STATE_PAUSED) {
             if (pl->current->file_path[0] != '\0') {
-                if (audio_is_active()) {
+                if (audio_is_active() && audio_is_paused()) {
                     audio_resume();
-                } else {
-                    audio_play(pl->current->file_path);
+                } else if (audio_play_at(pl->current->file_path, elapsed_ms) != 0) {
+                    if (!sync->warned_error && err_buf != NULL && err_size > 0) {
+                        snprintf(err_buf, err_size, "%s", audio_last_error());
+                        sync->warned_error = 1;
+                    }
+                    sync->last_song_id = pl->current->id;
+                    sync->last_state = STATE_PLAYING;
+                    sync->last_generation = generation;
+                    return -1;
                 }
+            } else {
+                audio_stop();
             }
         }
     } else if (pl->playback_state == STATE_PAUSED) {
         if (track_changed) {
             audio_stop();
-        } else if (sync->last_state == STATE_PLAYING && audio_is_active()) {
+        } else if (audio_is_active() && !audio_is_paused()) {
             audio_pause();
         }
     }

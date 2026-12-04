@@ -447,7 +447,7 @@ int main(void) {
                 track_generation += 1U;
             }
             char err_buf[128];
-            audio_sync_update(&audio_sync, &playlist, track_generation, err_buf, sizeof(err_buf));
+            audio_sync_update(&audio_sync, &playlist, track_generation, 0, err_buf, sizeof(err_buf));
         }
 
         print_player_banner(&playlist);
@@ -560,7 +560,7 @@ int main(void) {
         }
 
         char err_buf[128];
-        if (audio_sync_update(&audio_sync, &playlist, track_generation, err_buf, sizeof(err_buf)) != 0 &&
+        if (audio_sync_update(&audio_sync, &playlist, track_generation, 0, err_buf, sizeof(err_buf)) != 0 &&
             err_buf[0] != '\0') {
             printf("[!] Audio warning: %s (falling back to timer-only)\n", err_buf);
         }

@@ -18,6 +18,7 @@ void audio_init(void);
 void audio_shutdown(void);
 
 int  audio_play(const char *file_path);
+int  audio_play_at(const char *file_path, long offset_ms);
 void audio_pause(void);
 void audio_resume(void);
 void audio_stop(void);
@@ -38,7 +39,7 @@ int  audio_os_mkdir(const char *dir);
 /* Shared helpers in audio_common.c */
 void audio_sync_init(AudioSync *sync);
 int  audio_sync_update(AudioSync *sync, const MusicPlaylist *pl, unsigned int generation,
-                       char *err_buf, size_t err_size);
+                       long elapsed_ms, char *err_buf, size_t err_size);
 
 int  audio_ensure_sample_wavs(const char *dir);
 void audio_get_sample_info(int index, const char *dir,

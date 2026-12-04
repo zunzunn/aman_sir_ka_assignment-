@@ -100,6 +100,10 @@ void audio_shutdown(void) {
 }
 
 int audio_play(const char *file_path) {
+    return audio_play_at(file_path, 0);
+}
+
+int audio_play_at(const char *file_path, long offset_ms) {
     if (file_path == NULL || file_path[0] == '\0') {
         snprintf(g_last_error, sizeof(g_last_error), "no audio file path");
         return -1;
@@ -113,6 +117,23 @@ int audio_play(const char *file_path) {
     if (backend == BACKEND_NONE) {
         snprintf(g_last_error, sizeof(g_last_error), "no audio player backend found");
         return -1;
+    }
+
+    int use_seek = (offset_ms >= 500L);
+    PosixBackend chosen = backend;
+    if (use_seek && chosen != BACKEND_FFPLAY && chosen != BACKEND_MPV) {
+        if (command_in_path("ffplay")) {
+            chosen = BACKEND_FFPLAY;
+        } else if (command_in_path("mpv")) {
+            chosen = BACKEND_MPV;
+        } else {
+            use_seek = 0;
+        }
+    }
+
+    char ss_buf[32] = "0";
+    if (use_seek) {
+        snprintf(ss_buf, sizeof(ss_buf), "%.2f", (double)offset_ms / 1000.0);
     }
 
     audio_stop();
@@ -134,7 +155,7 @@ int audio_play(const char *file_path) {
             }
         }
 
-        switch (backend) {
+        switch (chosen) {
             case BACKEND_AFPLAY:
                 if (access("/usr/bin/afplay", X_OK) == 0) {
                     execl("/usr/bin/afplay", "afplay", file_path, (char *)NULL);
@@ -142,11 +163,23 @@ int audio_play(const char *file_path) {
                 execlp("afplay", "afplay", file_path, (char *)NULL);
                 break;
             case BACKEND_FFPLAY:
-                execlp("ffplay", "ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet",
-                       file_path, (char *)NULL);
+                if (use_seek) {
+                    execlp("ffplay", "ffplay", "-ss", ss_buf, "-nodisp", "-autoexit",
+                           "-loglevel", "quiet", file_path, (char *)NULL);
+                } else {
+                    execlp("ffplay", "ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet",
+                           file_path, (char *)NULL);
+                }
                 break;
             case BACKEND_MPV:
-                execlp("mpv", "mpv", "--no-video", "--really-quiet", file_path, (char *)NULL);
+                if (use_seek) {
+                    char start_arg[48];
+                    snprintf(start_arg, sizeof(start_arg), "--start=%s", ss_buf);
+                    execlp("mpv", "mpv", start_arg, "--no-video", "--really-quiet",
+                           file_path, (char *)NULL);
+                } else {
+                    execlp("mpv", "mpv", "--no-video", "--really-quiet", file_path, (char *)NULL);
+                }
                 break;
             case BACKEND_PAPLAY:
                 execlp("paplay", "paplay", file_path, (char *)NULL);
@@ -167,11 +200,9 @@ int audio_play(const char *file_path) {
 }
 
 void audio_pause(void) {
-    if (g_child_pid > 0 && !g_paused) {
-        if (kill(g_child_pid, SIGSTOP) == 0) {
-            g_paused = 1;
-        }
-    }
+    /* Stop child process so CoreAudio/OSS closes immediately with zero lingering audio.
+       Resume seeks back to elapsed_ms via audio_play_at(). */
+    audio_stop();
 }
 
 void audio_resume(void) {

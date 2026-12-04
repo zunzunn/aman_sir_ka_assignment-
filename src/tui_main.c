@@ -22,7 +22,7 @@ static void print_usage(const char *prog) {
 
 static void sync_audio_with_ui(AudioSync *sync, const MusicPlaylist *pl, UiState *ui, unsigned long long now_ms) {
     char err_buf[128];
-    if (audio_sync_update(sync, pl, ui->track_generation, err_buf, sizeof(err_buf)) != 0 &&
+    if (audio_sync_update(sync, pl, ui->track_generation, ui->elapsed_ms, err_buf, sizeof(err_buf)) != 0 &&
         err_buf[0] != '\0') {
         char msg[96];
         snprintf(msg, sizeof(msg), "audio: %s (timer only)", err_buf);
@@ -122,7 +122,7 @@ int main(int argc, char **argv) {
     Frame frame;
     frame_init(&frame);
 
-    while (!ui.quit) {
+    while (!ui.quit && !term_signal_exit()) {
         now = term_now_ms();
 
         if (pl.playback_state == STATE_PLAYING && pl.current != NULL &&

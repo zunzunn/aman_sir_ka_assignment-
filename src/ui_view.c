@@ -1,4 +1,5 @@
 #include "ui.h"
+#include "audio.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -567,13 +568,17 @@ static void render_status_row(Frame *f, int pad_left, int iw,
         if (pl->count == 0 || pl->current == NULL) {
             snprintf(left, sizeof(left), "empty");
         } else {
-            const char *mode_tag = (pl->current->file_path[0] != '\0') ? "audio" : "timer";
-            if (pl->playback_state == STATE_PLAYING) {
-                snprintf(left, sizeof(left), "playing %s %s", g->dot, mode_tag);
-            } else if (pl->playback_state == STATE_PAUSED) {
-                snprintf(left, sizeof(left), "paused %s %s", g->dot, mode_tag);
+            const char *st_word = (pl->playback_state == STATE_PLAYING) ? "playing" :
+                                  (pl->playback_state == STATE_PAUSED) ? "paused" : "stopped";
+            if (pl->current->file_path[0] != '\0') {
+                const char *base = pl->current->file_path;
+                for (const char *p = base; *p != '\0'; ++p) {
+                    if (*p == '/' || *p == '\\') base = p + 1;
+                }
+                snprintf(left, sizeof(left), "%s %s %s (%s)",
+                         st_word, g->dot, audio_backend_name(), base);
             } else {
-                snprintf(left, sizeof(left), "stopped %s %s", g->dot, mode_tag);
+                snprintf(left, sizeof(left), "%s %s timer", st_word, g->dot);
             }
         }
     }
