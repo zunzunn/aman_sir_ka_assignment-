@@ -1,4 +1,5 @@
 #include "ui.h"
+#include "audio.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -542,10 +543,19 @@ static void render_status_row(Frame *f, int pad_left, int iw,
         is_err = ui->msg_is_err;
     } else if (ui->mode == MODE_PROMPT) {
         switch (ui->prompt_kind) {
-            case PROMPT_ADD_TITLE:    snprintf(left, sizeof(left), "add song (1/4): enter title, esc cancels"); break;
-            case PROMPT_ADD_ARTIST:   snprintf(left, sizeof(left), "add song (2/4): enter artist, esc cancels"); break;
-            case PROMPT_ADD_DURATION: snprintf(left, sizeof(left), "add song (3/4): mm:ss or seconds, esc cancels"); break;
-            case PROMPT_ADD_WHERE:    snprintf(left, sizeof(left), "add song (4/4): e end, b beginning, c after curr, p pos"); break;
+            case PROMPT_ADD_TITLE:    snprintf(left, sizeof(left), "add song (1/5): enter title, esc cancels"); break;
+            case PROMPT_ADD_ARTIST:   snprintf(left, sizeof(left), "add song (2/5): enter artist, esc cancels"); break;
+            case PROMPT_ADD_FILE:     snprintf(left, sizeof(left), "add song (3/5): audio file path (enter skips), esc cancels"); break;
+            case PROMPT_ADD_DURATION:
+                if (ui->add_duration_sec > 0) {
+                    char dbuf[16];
+                    playlist_format_duration(ui->add_duration_sec, dbuf, sizeof(dbuf));
+                    snprintf(left, sizeof(left), "add song (4/5): detected %s (enter keeps), esc cancels", dbuf);
+                } else {
+                    snprintf(left, sizeof(left), "add song (4/5): mm:ss or seconds, esc cancels");
+                }
+                break;
+            case PROMPT_ADD_WHERE:    snprintf(left, sizeof(left), "add song (5/5): e end, b beginning, c after curr, p pos"); break;
             case PROMPT_ADD_POS:      snprintf(left, sizeof(left), "enter position 1..%d, esc cancels", pl->count + 1); break;
             case PROMPT_FIND:         snprintf(left, sizeof(left), "search by title (case-insensitive), esc cancels"); break;
             default: break;
@@ -555,14 +565,21 @@ static void render_status_row(Frame *f, int pad_left, int iw,
     } else if (ui->mode == MODE_MOVE) {
         snprintf(left, sizeof(left), "moving track %d -> %d", ui->move_from, ui->move_to);
     } else {
-        if (pl->count == 0) {
+        if (pl->count == 0 || pl->current == NULL) {
             snprintf(left, sizeof(left), "empty");
-        } else if (pl->playback_state == STATE_PLAYING) {
-            snprintf(left, sizeof(left), "playing");
-        } else if (pl->playback_state == STATE_PAUSED) {
-            snprintf(left, sizeof(left), "paused");
         } else {
-            snprintf(left, sizeof(left), "stopped");
+            const char *st_word = (pl->playback_state == STATE_PLAYING) ? "playing" :
+                                  (pl->playback_state == STATE_PAUSED) ? "paused" : "stopped";
+            if (pl->current->file_path[0] != '\0') {
+                const char *base = pl->current->file_path;
+                for (const char *p = base; *p != '\0'; ++p) {
+                    if (*p == '/' || *p == '\\') base = p + 1;
+                }
+                snprintf(left, sizeof(left), "%s %s %s (%s)",
+                         st_word, g->dot, audio_backend_name(), base);
+            } else {
+                snprintf(left, sizeof(left), "%s %s timer", st_word, g->dot);
+            }
         }
     }
 
@@ -599,19 +616,20 @@ static void render_keybar(Frame *f, int pad_left, int iw,
         switch (ui->prompt_kind) {
             case PROMPT_ADD_TITLE:    label = "title"; break;
             case PROMPT_ADD_ARTIST:   label = "artist"; break;
+            case PROMPT_ADD_FILE:     label = "audio file"; break;
             case PROMPT_ADD_DURATION: label = "length"; break;
             case PROMPT_ADD_WHERE:    label = "where (e/b/c/p)"; break;
             case PROMPT_ADD_POS:      label = "position"; break;
             case PROMPT_FIND:         label = "find"; break;
             default: break;
         }
-        char line[256];
+        char line[MAX_PATH_LEN + 64];
         if (ui->prompt_kind == PROMPT_ADD_WHERE) {
             snprintf(line, sizeof(line), "%s %s ", label, g->next_arrow);
         } else {
             /* Insert cursor block at input_cursor */
-            char prefix[MAX_TITLE_LEN];
-            char suffix[MAX_TITLE_LEN];
+            char prefix[MAX_PATH_LEN];
+            char suffix[MAX_PATH_LEN];
             size_t c = ui->input_cursor;
             if (c > ui->input_len) c = ui->input_len;
             memcpy(prefix, ui->input_buf, c);

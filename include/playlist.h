@@ -6,6 +6,7 @@
 
 #define MAX_TITLE_LEN 100
 #define MAX_ARTIST_LEN 100
+#define MAX_PATH_LEN 512
 #define DEFAULT_MAX_CAPACITY 50
 
 /**
@@ -48,6 +49,7 @@ typedef struct SongNode {
     int id;
     char title[MAX_TITLE_LEN];
     char artist[MAX_ARTIST_LEN];
+    char file_path[MAX_PATH_LEN];
     int duration_sec;
     struct SongNode *next;
     struct SongNode *prev;
@@ -81,6 +83,11 @@ OpStatus playlist_add_at_end(MusicPlaylist *pl, const char *title, const char *a
 OpStatus playlist_add_at_beginning(MusicPlaylist *pl, const char *title, const char *artist, int duration_sec);
 OpStatus playlist_add_after_current(MusicPlaylist *pl, const char *title, const char *artist, int duration_sec);
 OpStatus playlist_add_at_position(MusicPlaylist *pl, const char *title, const char *artist, int duration_sec, int position);
+OpStatus playlist_add_at_end_with_file(MusicPlaylist *pl, const char *title, const char *artist, int duration_sec, const char *file_path);
+OpStatus playlist_add_at_beginning_with_file(MusicPlaylist *pl, const char *title, const char *artist, int duration_sec, const char *file_path);
+OpStatus playlist_add_after_current_with_file(MusicPlaylist *pl, const char *title, const char *artist, int duration_sec, const char *file_path);
+OpStatus playlist_add_at_position_with_file(MusicPlaylist *pl, const char *title, const char *artist, int duration_sec, const char *file_path, int position);
+OpStatus playlist_set_song_file(SongNode *node, const char *file_path);
 
 /* Deletion operations */
 OpStatus playlist_delete_current(MusicPlaylist *pl);

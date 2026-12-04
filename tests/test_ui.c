@@ -1,3 +1,4 @@
+#include "audio.h"
 #include "frame.h"
 #include "playlist.h"
 #include "term.h"
@@ -127,7 +128,7 @@ static void test_layout_and_ring_and_render_smoke(void) {
     playlist_play_pause(&pl);
     ui.cols = 80;
     ui.rows = 24;
-    ui.elapsed_ms = 72000; /* 01:12 */
+    ui.elapsed_ms = 8000; /* 00:08 */
     ui_compute_layout(ui.cols, ui.rows, &ui, &w, &iw, &qrows, &small);
 
     Frame f;
@@ -141,7 +142,7 @@ static void test_layout_and_ring_and_render_smoke(void) {
 
     /* Verify now-playing title appears and every boxed row has width w */
     assert(strstr(plain, "Blinding Lights") != NULL);
-    assert(strstr(plain, "01:12") != NULL);
+    assert(strstr(plain, "00:08") != NULL);
 
     int box_rows = 0;
     char *line = plain;
@@ -233,9 +234,11 @@ static void test_clock_logic(void) {
     /* End of song under REPEAT_ONE stays on A */
     playlist_cycle_repeat_mode(&pl);
     assert(pl.repeat_mode == REPEAT_ONE);
+    unsigned int gen_before = ui.track_generation;
     ui_advance_clock(&pl, &ui, 10000, 31000);
     assert(strcmp(pl.current->title, "A") == 0);
     assert(pl.playback_state == STATE_PLAYING);
+    assert(ui.track_generation == gen_before + 1U);
 
     /* End of song under NO_REPEAT at tail stops and sets message */
     playlist_cycle_repeat_mode(&pl);
@@ -249,12 +252,78 @@ static void test_clock_logic(void) {
     playlist_destroy(&pl);
 }
 
+static void send_text(MusicPlaylist *pl, UiState *ui, const char *s, unsigned long long now) {
+    for (size_t i = 0; s[i] != '\0'; ++i) {
+        ui_handle_key(pl, ui, (Key){KEY_CHAR, (unsigned int)(unsigned char)s[i]}, now);
+    }
+}
+
+static void test_audio_helpers_and_add_file_wizard(void) {
+    assert(audio_ensure_sample_wavs("samples") == AUDIO_SAMPLE_COUNT);
+    assert(audio_probe_duration("samples/01_blinding_lights.wav") == 16);
+    assert(audio_probe_duration("samples/02_bohemian_rhapsody.wav") == 20);
+    assert(audio_probe_duration("nonexistent_track_xyz.wav") == -1);
+
+    /* Load directory into playlist */
+    MusicPlaylist pl;
+    playlist_init(&pl, DEFAULT_MAX_CAPACITY);
+    int loaded = audio_load_directory(&pl, "samples");
+    assert(loaded == AUDIO_SAMPLE_COUNT);
+    assert(pl.count == AUDIO_SAMPLE_COUNT);
+    assert(pl.head != NULL && pl.head->file_path[0] != '\0');
+    assert(pl.head->duration_sec == 16);
+
+    /* Add song wizard with quoted file path & auto-detected duration */
+    playlist_clear(&pl);
+    UiState ui;
+    ui_init(&ui, THEME_DARK, 1, 1, 1000);
+    ui.cols = 80;
+    ui.rows = 24;
+
+    ui_handle_key(&pl, &ui, (Key){KEY_CHAR, 'a'}, 1000);
+    assert(ui.mode == MODE_PROMPT && ui.prompt_kind == PROMPT_ADD_TITLE);
+    send_text(&pl, &ui, "Test Track", 1000);
+    ui_handle_key(&pl, &ui, (Key){KEY_ENTER, 0}, 1000);
+
+    assert(ui.prompt_kind == PROMPT_ADD_ARTIST);
+    send_text(&pl, &ui, "Test Artist", 1000);
+    ui_handle_key(&pl, &ui, (Key){KEY_ENTER, 0}, 1000);
+
+    assert(ui.prompt_kind == PROMPT_ADD_FILE);
+    send_text(&pl, &ui, "\"samples/01_blinding_lights.wav\"", 1000);
+    ui_handle_key(&pl, &ui, (Key){KEY_ENTER, 0}, 1000);
+
+    assert(ui.prompt_kind == PROMPT_ADD_DURATION);
+    assert(ui.add_duration_sec == 16);
+    /* Blank Enter accepts auto-detected duration */
+    ui_handle_key(&pl, &ui, (Key){KEY_ENTER, 0}, 1000);
+
+    assert(ui.prompt_kind == PROMPT_ADD_WHERE);
+    ui_handle_key(&pl, &ui, (Key){KEY_CHAR, 'e'}, 1000);
+
+    assert(ui.mode == MODE_NORMAL);
+    assert(pl.count == 1);
+    assert(strcmp(pl.head->title, "Test Track") == 0);
+    assert(strcmp(pl.head->file_path, "samples/01_blinding_lights.wav") == 0);
+    assert(pl.head->duration_sec == 16);
+
+    /* Natural audio completion triggers track advance */
+    playlist_play_pause(&pl);
+    unsigned int g = ui.track_generation;
+    ui_notify_audio_finished(&pl, &ui, 17000);
+    assert(ui.track_generation == g + 1U);
+    assert(pl.playback_state == STATE_PLAYING);
+
+    playlist_destroy(&pl);
+}
+
 int main(void) {
     test_utf8_trunc();
     test_duration_format_and_parse();
     test_key_decoder();
     test_layout_and_ring_and_render_smoke();
     test_clock_logic();
+    test_audio_helpers_and_add_file_wizard();
 
     printf("All ring TUI unit tests passed!\n");
     return 0;

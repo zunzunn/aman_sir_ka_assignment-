@@ -31,6 +31,7 @@ void               term_write(const char *s, size_t n);
 unsigned long long term_now_ms(void);
 int                term_is_utf8(void);
 int                term_supports_truecolor(void);
+int                term_signal_exit(void);
 
 /* Pure byte-sequence decoder (used by POSIX backend and unit tests). */
 Key term_decode_bytes(const unsigned char *buf, size_t len, size_t *consumed);

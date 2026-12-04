@@ -20,8 +20,10 @@ static volatile sig_atomic_t g_signal_exit = 0;
 static void posix_signal_handler(int sig) {
     (void)sig;
     g_signal_exit = 1;
-    term_restore();
-    _exit(130);
+}
+
+int term_signal_exit(void) {
+    return g_signal_exit ? 1 : 0;
 }
 
 void term_write(const char *s, size_t n) {
@@ -117,6 +119,9 @@ static int wait_fd_read(int fd, int timeout_ms) {
 
 Key term_read_key(int timeout_ms) {
     Key none = {KEY_NONE, 0};
+    if (g_signal_exit) {
+        return none;
+    }
     if (!wait_fd_read(STDIN_FILENO, timeout_ms)) {
         return none;
     }

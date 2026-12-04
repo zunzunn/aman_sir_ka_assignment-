@@ -288,6 +288,32 @@ static void test_same_title_different_artists(void) {
     playlist_destroy(&pl);
 }
 
+static void test_song_file_paths(void) {
+    MusicPlaylist pl;
+    playlist_init(&pl, DEFAULT_MAX_CAPACITY);
+
+    assert(playlist_add_at_end_with_file(&pl, "End Track", "Artist", 120, "  /tmp/end.wav  ") == OP_OK);
+    assert(playlist_add_at_beginning_with_file(&pl, "Start Track", "Artist", 100, "/tmp/start.wav") == OP_OK);
+    assert(playlist_add_after_current_with_file(&pl, "Next Track", "Artist", 110, "/tmp/next.wav") == OP_OK);
+    assert(playlist_add_at_position_with_file(&pl, "Mid Track", "Artist", 90, "/tmp/mid.wav", 2) == OP_OK);
+
+    SongNode *s = playlist_find_by_title(&pl, "Start Track");
+    assert(s != NULL && strcmp(s->file_path, "/tmp/start.wav") == 0);
+    SongNode *e = playlist_find_by_title(&pl, "End Track");
+    assert(e != NULL && strcmp(e->file_path, "/tmp/end.wav") == 0);
+    SongNode *n = playlist_find_by_title(&pl, "Next Track");
+    assert(n != NULL && strcmp(n->file_path, "/tmp/next.wav") == 0);
+    SongNode *m = playlist_find_by_title(&pl, "Mid Track");
+    assert(m != NULL && strcmp(m->file_path, "/tmp/mid.wav") == 0);
+
+    assert(playlist_set_song_file(m, NULL) == OP_OK);
+    assert(m->file_path[0] == '\0');
+    assert(playlist_set_song_file(NULL, "x.wav") == OP_INVALID_INPUT);
+    assert(playlist_verify_integrity(&pl));
+
+    playlist_destroy(&pl);
+}
+
 int main(void) {
     test_empty_edge_cases();
     test_validation_duplicate_and_full();
@@ -296,6 +322,7 @@ int main(void) {
     test_navigation_and_repeat_modes();
     test_move_reverse_and_shuffle();
     test_same_title_different_artists();
+    test_song_file_paths();
 
     printf("All Circular Doubly Linked List MusicPlayer (C) tests passed!\n");
     return 0;

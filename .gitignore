@@ -8,4 +8,6 @@ test_ui
 test_ui.exe
 *.o
 .DS_Store
+*.dSYM/
 references/
+samples/

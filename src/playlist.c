@@ -93,6 +93,7 @@ static SongNode *create_song_node(int id, const char *clean_title, const char *c
     node->id = id;
     snprintf(node->title, MAX_TITLE_LEN, "%s", clean_title);
     snprintf(node->artist, MAX_ARTIST_LEN, "%s", clean_artist);
+    node->file_path[0] = '\0';
     node->duration_sec = duration_sec;
     node->next = NULL;
     node->prev = NULL;
@@ -215,12 +216,29 @@ bool playlist_is_full(const MusicPlaylist *pl) {
     return (pl != NULL && pl->count >= pl->max_capacity);
 }
 
-OpStatus playlist_add_at_end(MusicPlaylist *pl, const char *title, const char *artist, int duration_sec) {
+OpStatus playlist_set_song_file(SongNode *node, const char *file_path) {
+    if (node == NULL) {
+        return OP_INVALID_INPUT;
+    }
+    if (file_path == NULL) {
+        node->file_path[0] = '\0';
+        return OP_OK;
+    }
+    trim_copy(file_path, node->file_path, sizeof(node->file_path));
+    return OP_OK;
+}
+
+OpStatus playlist_add_at_end_with_file(MusicPlaylist *pl,
+                                       const char *title,
+                                       const char *artist,
+                                       int duration_sec,
+                                       const char *file_path) {
     SongNode *node = NULL;
     OpStatus status = prepare_new_song_node(pl, title, artist, duration_sec, &node);
     if (status != OP_OK) {
         return status;
     }
+    playlist_set_song_file(node, file_path);
 
     if (pl->head == NULL) {
         insert_into_empty(pl, node);
@@ -231,12 +249,21 @@ OpStatus playlist_add_at_end(MusicPlaylist *pl, const char *title, const char *a
     return OP_OK;
 }
 
-OpStatus playlist_add_at_beginning(MusicPlaylist *pl, const char *title, const char *artist, int duration_sec) {
+OpStatus playlist_add_at_end(MusicPlaylist *pl, const char *title, const char *artist, int duration_sec) {
+    return playlist_add_at_end_with_file(pl, title, artist, duration_sec, NULL);
+}
+
+OpStatus playlist_add_at_beginning_with_file(MusicPlaylist *pl,
+                                             const char *title,
+                                             const char *artist,
+                                             int duration_sec,
+                                             const char *file_path) {
     SongNode *node = NULL;
     OpStatus status = prepare_new_song_node(pl, title, artist, duration_sec, &node);
     if (status != OP_OK) {
         return status;
     }
+    playlist_set_song_file(node, file_path);
 
     if (pl->head == NULL) {
         insert_into_empty(pl, node);
@@ -248,12 +275,21 @@ OpStatus playlist_add_at_beginning(MusicPlaylist *pl, const char *title, const c
     return OP_OK;
 }
 
-OpStatus playlist_add_after_current(MusicPlaylist *pl, const char *title, const char *artist, int duration_sec) {
+OpStatus playlist_add_at_beginning(MusicPlaylist *pl, const char *title, const char *artist, int duration_sec) {
+    return playlist_add_at_beginning_with_file(pl, title, artist, duration_sec, NULL);
+}
+
+OpStatus playlist_add_after_current_with_file(MusicPlaylist *pl,
+                                              const char *title,
+                                              const char *artist,
+                                              int duration_sec,
+                                              const char *file_path) {
     SongNode *node = NULL;
     OpStatus status = prepare_new_song_node(pl, title, artist, duration_sec, &node);
     if (status != OP_OK) {
         return status;
     }
+    playlist_set_song_file(node, file_path);
 
     if (pl->head == NULL || pl->current == NULL) {
         insert_into_empty(pl, node);
@@ -264,19 +300,24 @@ OpStatus playlist_add_after_current(MusicPlaylist *pl, const char *title, const 
     return OP_OK;
 }
 
-OpStatus playlist_add_at_position(MusicPlaylist *pl,
-                                  const char *title,
-                                  const char *artist,
-                                  int duration_sec,
-                                  int position) {
+OpStatus playlist_add_after_current(MusicPlaylist *pl, const char *title, const char *artist, int duration_sec) {
+    return playlist_add_after_current_with_file(pl, title, artist, duration_sec, NULL);
+}
+
+OpStatus playlist_add_at_position_with_file(MusicPlaylist *pl,
+                                            const char *title,
+                                            const char *artist,
+                                            int duration_sec,
+                                            const char *file_path,
+                                            int position) {
     if (pl == NULL || position < 1 || position > pl->count + 1) {
         return OP_INVALID_INPUT;
     }
     if (position == 1) {
-        return playlist_add_at_beginning(pl, title, artist, duration_sec);
+        return playlist_add_at_beginning_with_file(pl, title, artist, duration_sec, file_path);
     }
     if (position == pl->count + 1) {
-        return playlist_add_at_end(pl, title, artist, duration_sec);
+        return playlist_add_at_end_with_file(pl, title, artist, duration_sec, file_path);
     }
 
     SongNode *node = NULL;
@@ -284,10 +325,19 @@ OpStatus playlist_add_at_position(MusicPlaylist *pl,
     if (status != OP_OK) {
         return status;
     }
+    playlist_set_song_file(node, file_path);
 
     SongNode *prev_node = get_node_at_position(pl, position - 1);
     link_node_between(pl, node, prev_node, prev_node->next);
     return OP_OK;
+}
+
+OpStatus playlist_add_at_position(MusicPlaylist *pl,
+                                  const char *title,
+                                  const char *artist,
+                                  int duration_sec,
+                                  int position) {
+    return playlist_add_at_position_with_file(pl, title, artist, duration_sec, NULL, position);
 }
 
 OpStatus playlist_delete_current(MusicPlaylist *pl) {
