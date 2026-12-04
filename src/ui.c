@@ -540,7 +540,8 @@ static void handle_prompt_key(MusicPlaylist *pl, UiState *ui, Key key, unsigned 
                 ui_set_msg(ui, "title cannot be empty", 1, now_ms);
                 return;
             }
-            snprintf(ui->add_title, sizeof(ui->add_title), "%s", ui->input_buf);
+            snprintf(ui->add_title, sizeof(ui->add_title), "%.*s",
+                     (int)sizeof(ui->add_title) - 1, ui->input_buf);
             ui->prompt_kind = PROMPT_ADD_ARTIST;
             clear_input(ui);
             ui_set_msg(ui, NULL, 0, now_ms);
@@ -554,7 +555,8 @@ static void handle_prompt_key(MusicPlaylist *pl, UiState *ui, Key key, unsigned 
                 ui_set_msg(ui, "artist cannot be empty", 1, now_ms);
                 return;
             }
-            snprintf(ui->add_artist, sizeof(ui->add_artist), "%s", ui->input_buf);
+            snprintf(ui->add_artist, sizeof(ui->add_artist), "%.*s",
+                     (int)sizeof(ui->add_artist) - 1, ui->input_buf);
             ui->add_file[0] = '\0';
             ui->add_duration_sec = 0;
             ui->prompt_kind = PROMPT_ADD_FILE;

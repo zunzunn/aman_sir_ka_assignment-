@@ -199,10 +199,30 @@ int audio_play_at(const char *file_path, long offset_ms) {
     return 0;
 }
 
+/* ffplay or mpv can start mid-track, so a paused track can be restarted at elapsed_ms. */
+static int seek_backend_available(void) {
+    static int cached = -1;
+    if (cached < 0) {
+        cached = (command_in_path("ffplay") || command_in_path("mpv")) ? 1 : 0;
+    }
+    return cached;
+}
+
 void audio_pause(void) {
-    /* Stop child process so CoreAudio/OSS closes immediately with zero lingering audio.
-       Resume seeks back to elapsed_ms via audio_play_at(). */
-    audio_stop();
+    if (g_child_pid <= 0 || g_paused) {
+        return;
+    }
+    if (seek_backend_available()) {
+        /* Stop the child so the audio device closes immediately with no lingering sound.
+           Resume restarts at elapsed_ms via audio_play_at(). */
+        audio_stop();
+        return;
+    }
+    /* afplay / paplay / aplay cannot seek: restarting would replay from 0:00 while the
+       UI clock continues, so suspend the process instead and SIGCONT it on resume. */
+    if (kill(g_child_pid, SIGSTOP) == 0) {
+        g_paused = 1;
+    }
 }
 
 void audio_resume(void) {
@@ -449,12 +469,14 @@ int audio_load_directory(MusicPlaylist *pl, const char *dir) {
         if (full == NULL) {
             continue;
         }
+        /* need was sized exactly above, so join dir + '/' + name directly. */
         size_t dlen = strlen(dir);
-        if (dlen > 0 && dir[dlen - 1] == '/') {
-            snprintf(full, need, "%s%s", dir, ent->d_name);
-        } else {
-            snprintf(full, need, "%s/%s", dir, ent->d_name);
+        size_t nlen = strlen(ent->d_name);
+        memcpy(full, dir, dlen);
+        if (dlen > 0 && dir[dlen - 1] != '/') {
+            full[dlen++] = '/';
         }
+        memcpy(full + dlen, ent->d_name, nlen + 1);
         struct stat st;
         if (stat(full, &st) == 0 && S_ISREG(st.st_mode)) {
             paths[npaths++] = full;

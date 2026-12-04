@@ -24,7 +24,7 @@ static void sync_audio_with_ui(AudioSync *sync, const MusicPlaylist *pl, UiState
     char err_buf[128];
     if (audio_sync_update(sync, pl, ui->track_generation, ui->elapsed_ms, err_buf, sizeof(err_buf)) != 0 &&
         err_buf[0] != '\0') {
-        char msg[96];
+        char msg[sizeof(err_buf) + 32];
         snprintf(msg, sizeof(msg), "audio: %s (timer only)", err_buf);
         ui_set_msg(ui, msg, 1, now_ms);
     }

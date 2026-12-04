@@ -46,3 +46,25 @@
 - **Frame & Theme (`include/frame.h`, `src/frame.c`, `include/theme.h`, `src/theme.c`):** Growable output buffer, UTF-8 display-width & truncation (`utf8_trunc`), dark/light palettes with truecolor / xterm-256 / `NO_COLOR` fallback, and Unicode/ASCII glyph sets.
 - **UI State & Renderer (`include/ui.h`, `src/ui.c`, `src/ui_view.c`, `src/tui_main.c`):** Single-key playback controls, simulated playback clock with auto-advance, ring visualization with windowing, scrollable queue, add/find/move/delete/clear prompts, help overlay, and CLI flags (`--theme`, `--ascii`, `--no-color`, `--sample`).
 - **Verification (`tests/test_ui.c`, `docs/tui-notes.md`, `Makefile`):** Pure unit tests for UTF-8 truncation, duration parsing, key decoding, layout/render smoke tests, and clock logic; verified `include/playlist.h` and `src/playlist.c` remain unchanged.
+
+---
+
+## 5. Real Audio Playback (commit `a156a14`)
+
+> **To fill in:** which AI tool and prompts (if any) were used for this part.
+
+- **Audio API (`include/audio.h`, `src/audio_common.c`):** `audio_sync_update()` keeps the player process in step with the playlist's `current` node and playback state; WAV duration probing; a small C synthesizer that writes the six sample songs to `samples/`.
+- **Backends (`src/audio_posix.c`, `src/audio_win.c`):** `fork` / `execlp` of `afplay`, `ffplay`, `mpv`, `paplay` or `aplay` on POSIX (no shell, so file names are never interpreted as commands); `winmm` MCI on Windows.
+- **Playlist changes:** `SongNode.file_path` plus `*_with_file` insert variants and title-and-artist search / delete.
+
+## 6. Fixes Made with Claude Code (Claude Sonnet 5.5)
+
+| # | Prompt Summary | Change |
+|---|---|---|
+| 1 | *"analyze the project"* | Review: core CDLL verified correct; found the issues below. |
+| 2 | *"fix all the issues"* | Applied the fixes below. |
+
+- **Build fix:** `make tui` / `make test-ui` failed on GCC 16 because `-Werror` turned `-Wformat-truncation` into errors. Enlarged the status / prompt line buffers in `src/ui_view.c` and the error message buffer in `src/tui_main.c`, made the title / artist copy bounds explicit in `src/ui.c`, and built directory paths with `memcpy` in `src/audio_posix.c`. All targets now build clean from `-O0` to `-O3`.
+- **Pause / resume bug:** pausing killed the player process and resume restarted it at the saved position, but only `ffplay` / `mpv` can seek. With `afplay`, `paplay` or `aplay`, the song restarted from 0:00 while the on-screen clock kept counting, so the next song started early. `audio_pause()` now suspends the process (`SIGSTOP`, resumed with `SIGCONT`) when no seeking player is installed.
+- **README:** resolved leftover merge-conflict markers, removed the "no audio" claim, and added the missing keys (`x`, `g` / `G`, `D`), flags (`--dir`, `--help`, file arguments), audio files and docs to the layout.
+- **Verified:** `make test` and `make test-ui` pass; valgrind reports no leaks or errors for either test binary; pause / resume was checked against stand-in player processes for both the seeking and non-seeking paths.

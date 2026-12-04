@@ -535,7 +535,7 @@ static void render_queue(Frame *f, int pad_left, int w, int iw, int qrows,
 static void render_status_row(Frame *f, int pad_left, int iw,
                               const MusicPlaylist *pl, const UiState *ui,
                               const Theme *t, const GlyphSet *g) {
-    char left[96] = "";
+    char left[MAX_PATH_LEN + 64] = "";
     int is_err = 0;
 
     if (ui->msg[0] != '\0') {
@@ -623,7 +623,7 @@ static void render_keybar(Frame *f, int pad_left, int iw,
             case PROMPT_FIND:         label = "find"; break;
             default: break;
         }
-        char line[MAX_PATH_LEN + 64];
+        char line[2 * MAX_PATH_LEN + 64];
         if (ui->prompt_kind == PROMPT_ADD_WHERE) {
             snprintf(line, sizeof(line), "%s %s ", label, g->next_arrow);
         } else {

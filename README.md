@@ -51,28 +51,35 @@ a playback queue has to move forward, move back, and loop, all instantly. so eve
 
 ## the player
 
-ring is a full-screen terminal interface over the same playlist. it shows the now playing track, the ring itself with the current song lit, the queue, and a single line of keys. playback is simulated, there is no audio.
+ring is a full-screen terminal interface over the same playlist. it shows the now playing track, the ring itself with the current song lit, the queue, and a single line of keys.
+
+songs that have an audio file attached play through a built-in system tool: `afplay` on macOS, `ffplay`, `mpv`, `paplay` or `aplay` on Linux, and `winmm` (MCI) on Windows. songs without a file, or machines with none of those tools, fall back to a timer that advances the queue at the end of each song's length.
 
 | key | action |
 |---|---|
 | `space` | play / pause |
+| `x` | stop |
 | `n` `→` | next |
 | `p` `←` | previous |
 | `r` | repeat: all, one, none |
 | `s` | shuffle |
 | `v` | reverse |
 | `j` `k` `↓` `↑` | move the selection |
+| `g` `G` | jump the selection to the head / tail |
 | `enter` | play the selected song |
-| `a` | add a song |
+| `a` | add a song: title, artist, optional audio file, length, position |
 | `d` | delete the selected song |
+| `D` | delete the current song |
 | `m` | move the selected song |
 | `/` | find a song by title |
 | `c` | clear the queue |
-| `l` | load six sample songs |
+| `l` | load six sample songs (short synthesized `.wav` files, written to `samples/`) |
 | `?` | help |
 | `q` | quit |
 
-options: `--theme dark|light`, `--ascii`, `--no-color`, `--sample`
+options: `--theme dark|light`, `--ascii`, `--no-color`, `--sample`, `--dir <folder>`, `--help`. audio files can also be passed directly: `./ring song1.mp3 song2.wav`. `--dir` picks up `.wav .mp3 .m4a .aac .flac .ogg .aiff .aif`.
+
+pausing suspends the player process. when `ffplay` or `mpv` is installed, pause instead stops it and resume restarts at the same position, so no audio lingers after pausing.
 
 needs a terminal at least 60 × 20. works in Windows Terminal, Linux terminals and tmux.
 
@@ -108,56 +115,7 @@ n is the number of songs in the playlist.
 - invalid input: empty titles or artists, durations of 0 or less, out-of-range positions and non-numeric menu input are rejected without crashing
 - repeat boundaries: no repeat stops at the tail on next and holds at the head on previous; repeat all wraps both ways
 
-<<<<<<< HEAD
 ## build, run, test
-=======
-- **Empty Playlist:** Play/Pause, Stop, Next, Previous, Delete, Search, Move, Reverse, Shuffle, and Display all return `OP_EMPTY_PLAYLIST` safely without null-pointer dereferences.
-- **Full Playlist:** Enforces `max_capacity` (default `50` songs) and rejects insertions with `OP_FULL_PLAYLIST`.
-- **Single-Node Circular Link:** Correctly maintains `node->next = node` and `node->prev = node` on insertion, traversal, and resets `head = current = NULL` on deletion.
-- **Duplicate Song Detection:** Case-insensitive and whitespace-trimmed check on `(title, artist)` prevents duplicate tracks (`OP_DUPLICATE_SONG`).
-- **Not Found:** Searching or deleting a non-existent title returns `OP_NOT_FOUND`.
-- **Invalid Input:** Rejects empty titles/artists, non-positive durations (`<= 0`), out-of-range positions, and non-numeric menu inputs (`fgets` + `strtol`) without crashing or infinite looping.
-- **Repeat Mode Boundaries:** `NO_REPEAT` stops cleanly at `tail` (Next) and holds at `head` (Previous), while `REPEAT_ALL` loops around `tail <-> head`.
-
----
-
-## 6. Project Structure
-
-```text
-dsa_assi/
-├── include/
-│   ├── audio.h             # Real audio playback, probing & sample WAV synth API
-│   ├── frame.h             # Buffered TUI frame builder
-│   ├── playlist.h          # SongNode struct, enums, and MusicPlaylist API
-│   ├── term.h              # Cross-platform raw terminal abstraction
-│   ├── theme.h             # Dark/light color themes & ASCII/UTF-8 glyphs
-│   └── ui.h                # Ring TUI state & input/clock controller
-├── src/
-│   ├── audio_common.c      # Audio sync, WAV duration probe & 6-track C synth
-│   ├── audio_posix.c       # POSIX audio playback (afplay/ffplay/mpv/paplay/aplay)
-│   ├── audio_win.c         # Windows MCI (winmm) audio playback
-│   ├── frame.c             # Frame buffer & UTF-8 display-width helpers
-│   ├── main.c              # Menu-driven terminal Music Player
-│   ├── playlist.c          # Manual Circular Doubly Linked List implementation
-│   ├── term_posix.c        # POSIX termios/select terminal backend
-│   ├── term_win.c          # Windows Console terminal backend
-│   ├── theme.c             # Color & glyph initialization
-│   ├── tui_main.c          # `ring` TUI entry point & event loop
-│   ├── ui.c                # `ring` TUI state machine & keybindings
-│   └── ui_view.c           # `ring` TUI layout & renderer
-├── tests/
-│   ├── test_playlist.c     # Automated CDLL unit & edge-case tests
-│   └── test_ui.c           # Automated TUI & audio helper unit tests
-├── Makefile                # Build, run, and test targets
-├── README.md               # Project documentation
-├── AI_LOG.md               # AI usage log
-└── SLIDES_OUTLINE.md       # 7-slide presentation outline
-```
-
----
-
-## 7. Build, Run & Test
->>>>>>> c948f28 (music plays but wrong one :()
 
 ```bash
 make all        # classic menu player        -> music_player
@@ -166,48 +124,24 @@ make tui        # the ring interface          -> ring
 make run-tui    # run ring with sample songs
 make test       # playlist unit and edge-case tests
 make test-ui    # interface tests
+make asan-tui   # ring with AddressSanitizer + UBSan (needs libasan / libubsan installed)
 make clean
 ```
 
-<<<<<<< HEAD
-or by hand:
+or by hand (Linux / macOS):
 
 ```bash
-gcc -std=c11 -Wall -Wextra -Werror -Iinclude src/playlist.c src/main.c -o music_player
-=======
-### `ring` TUI Keybindings
+gcc -std=c11 -Wall -Wextra -Werror -Iinclude src/playlist.c src/main.c \
+    src/audio_common.c src/audio_posix.c -o music_player
 
-| Key | Action |
-|---|---|
-| `space` | Play / pause |
-| `x` | Stop playback |
-| `n` / `→`, `p` / `←` | Next / previous song |
-| `r` | Cycle repeat mode (`repeat all` → `repeat one` → `no repeat`) |
-| `s` / `v` | Shuffle / reverse playlist |
-| `j` / `↓`, `k` / `↑` | Move selection |
-| `g` / `G` | Jump selection to head / tail |
-| `enter` | Play selected song |
-| `a` | Add song wizard (title → artist → optional audio file → length → position) |
-| `d` / `D` | Delete selected / current song (with confirmation) |
-| `m` | Move selected song (`j`/`k` to position, `enter` to drop) |
-| `/` | Find and play by title |
-| `c` | Clear playlist (with confirmation) |
-| `l` | Load 6 synthesized sample songs (`.wav` in `samples/`) |
-| `?` / `q` | Toggle help / quit |
-
-Flags: `--theme dark|light`, `--ascii`, `--no-color`, `--sample`, `--dir <folder>`, `--help`, or pass audio files directly (`./ring song1.mp3 song2.wav`).
-
-Audio playback uses built-in OS tools (`afplay` on macOS; `ffplay`/`mpv`/`paplay`/`aplay` on Linux; `winmm` MCI on Windows). Metadata-only tracks without a file path fall back seamlessly to the timer simulator.
-
-Or compile manually with `gcc`:
-
-```bash
-gcc -std=c11 -Wall -Wextra -Werror -Iinclude src/playlist.c src/main.c src/audio_common.c src/audio_posix.c -o music_player
-./music_player
->>>>>>> c948f28 (music plays but wrong one :()
+gcc -std=c11 -Wall -Wextra -Werror -Iinclude src/playlist.c src/tui_main.c src/ui.c \
+    src/ui_view.c src/frame.c src/theme.c src/term_posix.c \
+    src/audio_common.c src/audio_posix.c -o ring
 ```
 
-all code builds clean under `-Wall -Wextra -Werror`.
+on Windows use `src/term_win.c` and `src/audio_win.c` instead and link with `-lwinmm`; `make` picks these automatically.
+
+all code builds clean under `-Wall -Wextra -Werror`, from `-O0` to `-O3`.
 
 ## project layout
 
@@ -215,6 +149,7 @@ all code builds clean under `-Wall -Wextra -Werror`.
 .
 ├── include/
 │   ├── playlist.h        SongNode, enums, MusicPlaylist API
+│   ├── audio.h           audio playback, duration probe, sample synth
 │   ├── term.h            terminal layer: raw mode, size, keys, clock
 │   ├── frame.h           output buffer
 │   ├── theme.h           palettes and glyphs
@@ -228,12 +163,17 @@ all code builds clean under `-Wall -Wextra -Werror`.
 │   ├── frame.c
 │   ├── theme.c
 │   ├── term_posix.c      Linux and macOS
-│   └── term_win.c        Windows
+│   ├── term_win.c        Windows
+│   ├── audio_common.c    audio / playlist sync, WAV probe, sample synth
+│   ├── audio_posix.c     afplay, ffplay, mpv, paplay, aplay
+│   └── audio_win.c       Windows MCI (winmm)
 ├── tests/
 │   ├── test_playlist.c
 │   └── test_ui.c
 ├── docs/
-│   └── screenshot.png
+│   ├── banner.png
+│   ├── screenshot.png
+│   └── tui-notes.md      playlist state transitions the interface relies on
 ├── Makefile
 ├── README.md
 ├── AI_LOG.md             AI usage log
@@ -274,7 +214,7 @@ Circular Link: TAIL ("Midnight City")->next == HEAD ("Blinding Lights")
 
 ## team
 
-| # | name | USN | owns |
+| # | name | USN / GitHub | owns |
 |---|---|---|---|
 | 1 | Chunchun | zunzunn | core CDLL design: `SongNode`, `malloc` / `free`, all insertions (`add_at_beginning`, `add_at_end`, `add_after_current`, `add_at_position`), duplicate detection, `playlist_clear` |
 | 2 | Kachori_lover | doublerook777 | deletions and reordering: `delete_current`, `delete_by_title`, `delete_by_position`, `move_song`, `reverse`; single-node and empty-ring handling |
