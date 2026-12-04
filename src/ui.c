@@ -1,4 +1,5 @@
 #include "ui.h"
+#include "audio.h"
 
 #include <ctype.h>
 #include <errno.h>
@@ -143,6 +144,8 @@ static void reset_to_normal(UiState *ui) {
     ui->confirm_kind = CONFIRM_NONE;
     ui->confirm_pos = 0;
     ui->confirm_label[0] = '\0';
+    ui->add_file[0] = '\0';
+    ui->add_duration_sec = 0;
     ui->move_from = 0;
     ui->move_to = 0;
     clear_input(ui);
@@ -276,6 +279,20 @@ static int parse_positive_int(const char *s, int *out) {
     return 1;
 }
 
+static void advance_to_next_on_end(MusicPlaylist *pl, UiState *ui, unsigned long long now_ms) {
+    ui->elapsed_ms = 0;
+    OpStatus st = playlist_next_song(pl);
+    if (st == OP_AT_BOUNDARY) {
+        playlist_stop(pl);
+        ui_set_msg(ui, "end of queue", 0, now_ms);
+    } else if (st == OP_OK) {
+        ui->last_song_id = (pl->current != NULL) ? pl->current->id : -1;
+        ui->track_generation += 1U;
+        sync_sel_to_current(pl, ui);
+    }
+    ui->dirty = 1;
+}
+
 void ui_advance_clock(MusicPlaylist *pl, UiState *ui, long dt_ms, unsigned long long now_ms) {
     if (pl == NULL || ui == NULL) {
         return;
@@ -307,17 +324,18 @@ void ui_advance_clock(MusicPlaylist *pl, UiState *ui, long dt_ms, unsigned long 
     }
     long dur_ms = (long)pl->current->duration_sec * 1000L;
     if (dur_ms > 0 && ui->elapsed_ms >= dur_ms) {
-        ui->elapsed_ms = 0;
-        OpStatus st = playlist_next_song(pl);
-        if (st == OP_AT_BOUNDARY) {
-            playlist_stop(pl);
-            ui_set_msg(ui, "end of queue", 0, now_ms);
-        } else if (st == OP_OK) {
-            ui->last_song_id = (pl->current != NULL) ? pl->current->id : -1;
-            sync_sel_to_current(pl, ui);
-        }
-        ui->dirty = 1;
+        advance_to_next_on_end(pl, ui, now_ms);
     }
+}
+
+void ui_notify_audio_finished(MusicPlaylist *pl, UiState *ui, unsigned long long now_ms) {
+    if (pl == NULL || ui == NULL || pl->count == 0 || pl->current == NULL) {
+        return;
+    }
+    if (pl->playback_state != STATE_PLAYING) {
+        return;
+    }
+    advance_to_next_on_end(pl, ui, now_ms);
 }
 
 void ui_tick(MusicPlaylist *pl, UiState *ui, unsigned long long now_ms) {
@@ -343,24 +361,23 @@ void ui_tick(MusicPlaylist *pl, UiState *ui, unsigned long long now_ms) {
 }
 
 void ui_load_samples(MusicPlaylist *pl, UiState *ui, unsigned long long now_ms) {
-    typedef struct {
-        const char *title;
-        const char *artist;
-        int duration;
-    } SampleTrack;
-
-    static const SampleTrack samples[6] = {
-        {"Blinding Lights", "The Weeknd", 200},
-        {"Bohemian Rhapsody", "Queen", 354},
-        {"Levitating", "Dua Lipa", 203},
-        {"Starboy", "The Weeknd", 230},
-        {"Hotel California", "Eagles", 391},
-        {"Midnight City", "M83", 243}
-    };
+    audio_ensure_sample_wavs("samples");
 
     int added = 0;
-    for (int i = 0; i < 6; ++i) {
-        if (playlist_add_at_end(pl, samples[i].title, samples[i].artist, samples[i].duration) == OP_OK) {
+    for (int i = 0; i < AUDIO_SAMPLE_COUNT; ++i) {
+        const char *title = NULL;
+        const char *artist = NULL;
+        int dur = 0;
+        char path[MAX_PATH_LEN];
+        audio_get_sample_info(i, "samples", &title, &artist, &dur, path, sizeof(path));
+
+        const char *attach_path = NULL;
+        FILE *fp = fopen(path, "rb");
+        if (fp != NULL) {
+            fclose(fp);
+            attach_path = path;
+        }
+        if (playlist_add_at_end_with_file(pl, title, artist, dur, attach_path) == OP_OK) {
             ++added;
         }
     }
@@ -440,6 +457,33 @@ static void handle_line_edit_key(UiState *ui, Key key, size_t max_bytes) {
     }
 }
 
+static void clean_file_path(const char *src, char *dst, size_t dst_size) {
+    if (dst == NULL || dst_size == 0) {
+        return;
+    }
+    dst[0] = '\0';
+    if (src == NULL) {
+        return;
+    }
+    const char *s = src;
+    while (*s != '\0' && isspace((unsigned char)*s)) ++s;
+    if (*s == '\0') {
+        return;
+    }
+    const char *e = s + strlen(s);
+    while (e > s && isspace((unsigned char)e[-1])) --e;
+    if ((e - s) >= 2 && ((*s == '"' && e[-1] == '"') || (*s == '\'' && e[-1] == '\''))) {
+        ++s;
+        --e;
+    }
+    size_t len = (size_t)(e - s);
+    if (len >= dst_size) {
+        len = dst_size - 1;
+    }
+    memcpy(dst, s, len);
+    dst[len] = '\0';
+}
+
 static void handle_prompt_key(MusicPlaylist *pl, UiState *ui, Key key, unsigned long long now_ms) {
     if (key.kind == KEY_ESC) {
         reset_to_normal(ui);
@@ -452,11 +496,14 @@ static void handle_prompt_key(MusicPlaylist *pl, UiState *ui, Key key, unsigned 
             char ch = (char)tolower((unsigned char)key.ch);
             OpStatus st = OP_INVALID_INPUT;
             if (ch == 'e') {
-                st = playlist_add_at_end(pl, ui->add_title, ui->add_artist, ui->add_duration_sec);
+                st = playlist_add_at_end_with_file(pl, ui->add_title, ui->add_artist,
+                                                   ui->add_duration_sec, ui->add_file);
             } else if (ch == 'b') {
-                st = playlist_add_at_beginning(pl, ui->add_title, ui->add_artist, ui->add_duration_sec);
+                st = playlist_add_at_beginning_with_file(pl, ui->add_title, ui->add_artist,
+                                                         ui->add_duration_sec, ui->add_file);
             } else if (ch == 'c') {
-                st = playlist_add_after_current(pl, ui->add_title, ui->add_artist, ui->add_duration_sec);
+                st = playlist_add_after_current_with_file(pl, ui->add_title, ui->add_artist,
+                                                          ui->add_duration_sec, ui->add_file);
             } else if (ch == 'p') {
                 ui->prompt_kind = PROMPT_ADD_POS;
                 clear_input(ui);
@@ -474,7 +521,12 @@ static void handle_prompt_key(MusicPlaylist *pl, UiState *ui, Key key, unsigned 
     }
 
     if (key.kind != KEY_ENTER) {
-        size_t limit = (ui->prompt_kind == PROMPT_ADD_ARTIST) ? (MAX_ARTIST_LEN - 1) : (MAX_TITLE_LEN - 1);
+        size_t limit = MAX_TITLE_LEN - 1;
+        if (ui->prompt_kind == PROMPT_ADD_ARTIST) {
+            limit = MAX_ARTIST_LEN - 1;
+        } else if (ui->prompt_kind == PROMPT_ADD_FILE) {
+            limit = MAX_PATH_LEN - 1;
+        }
         handle_line_edit_key(ui, key, limit);
         return;
     }
@@ -503,6 +555,31 @@ static void handle_prompt_key(MusicPlaylist *pl, UiState *ui, Key key, unsigned 
                 return;
             }
             snprintf(ui->add_artist, sizeof(ui->add_artist), "%s", ui->input_buf);
+            ui->add_file[0] = '\0';
+            ui->add_duration_sec = 0;
+            ui->prompt_kind = PROMPT_ADD_FILE;
+            clear_input(ui);
+            ui_set_msg(ui, NULL, 0, now_ms);
+            ui->dirty = 1;
+            break;
+        }
+        case PROMPT_ADD_FILE: {
+            char cleaned[MAX_PATH_LEN];
+            clean_file_path(ui->input_buf, cleaned, sizeof(cleaned));
+            if (cleaned[0] != '\0') {
+                FILE *fp = fopen(cleaned, "rb");
+                if (fp == NULL) {
+                    ui_set_msg(ui, "audio file not found (clear to skip)", 1, now_ms);
+                    return;
+                }
+                fclose(fp);
+                snprintf(ui->add_file, sizeof(ui->add_file), "%s", cleaned);
+                int probed = audio_probe_duration(cleaned);
+                ui->add_duration_sec = (probed > 0) ? probed : 0;
+            } else {
+                ui->add_file[0] = '\0';
+                ui->add_duration_sec = 0;
+            }
             ui->prompt_kind = PROMPT_ADD_DURATION;
             clear_input(ui);
             ui_set_msg(ui, NULL, 0, now_ms);
@@ -510,6 +587,15 @@ static void handle_prompt_key(MusicPlaylist *pl, UiState *ui, Key key, unsigned 
             break;
         }
         case PROMPT_ADD_DURATION: {
+            const char *p = ui->input_buf;
+            while (*p != '\0' && isspace((unsigned char)*p)) ++p;
+            if (*p == '\0' && ui->add_duration_sec > 0) {
+                ui->prompt_kind = PROMPT_ADD_WHERE;
+                clear_input(ui);
+                ui_set_msg(ui, NULL, 0, now_ms);
+                ui->dirty = 1;
+                break;
+            }
             int dur = ui_parse_duration(ui->input_buf);
             if (dur <= 0) {
                 ui_set_msg(ui, "invalid duration — use mm:ss or seconds > 0", 1, now_ms);
@@ -530,7 +616,8 @@ static void handle_prompt_key(MusicPlaylist *pl, UiState *ui, Key key, unsigned 
                 ui_set_msg(ui, hint, 1, now_ms);
                 return;
             }
-            OpStatus st = playlist_add_at_position(pl, ui->add_title, ui->add_artist, ui->add_duration_sec, pos);
+            OpStatus st = playlist_add_at_position_with_file(pl, ui->add_title, ui->add_artist,
+                                                             ui->add_duration_sec, ui->add_file, pos);
             reset_to_normal(ui);
             clamp_sel_and_scroll(pl, ui);
             report_status(ui, st, "song added", now_ms);
@@ -548,6 +635,7 @@ static void handle_prompt_key(MusicPlaylist *pl, UiState *ui, Key key, unsigned 
             if (st == OP_OK) {
                 ui->elapsed_ms = 0;
                 ui->last_song_id = (pl->current != NULL) ? pl->current->id : -1;
+                ui->track_generation += 1U;
                 sync_sel_to_current(pl, ui);
             }
             report_status(ui, st, "playing matched song", now_ms);
@@ -673,6 +761,7 @@ void ui_handle_key(MusicPlaylist *pl, UiState *ui, Key key, unsigned long long n
         if (st == OP_OK) {
             ui->elapsed_ms = 0;
             ui->last_song_id = (pl->current != NULL) ? pl->current->id : -1;
+            ui->track_generation += 1U;
             sync_sel_to_current(pl, ui);
             ui_set_msg(ui, "next song", 0, now_ms);
         } else {
@@ -685,6 +774,7 @@ void ui_handle_key(MusicPlaylist *pl, UiState *ui, Key key, unsigned long long n
         if (st == OP_OK) {
             ui->elapsed_ms = 0;
             ui->last_song_id = (pl->current != NULL) ? pl->current->id : -1;
+            ui->track_generation += 1U;
             sync_sel_to_current(pl, ui);
             ui_set_msg(ui, "previous song", 0, now_ms);
         } else {
@@ -717,6 +807,7 @@ void ui_handle_key(MusicPlaylist *pl, UiState *ui, Key key, unsigned long long n
         if (st == OP_OK) {
             ui->elapsed_ms = 0;
             ui->last_song_id = (pl->current != NULL) ? pl->current->id : -1;
+            ui->track_generation += 1U;
             sync_sel_to_current(pl, ui);
         }
         report_status(ui, st, "playing selected song", now_ms);
@@ -759,6 +850,7 @@ void ui_handle_key(MusicPlaylist *pl, UiState *ui, Key key, unsigned long long n
             if (st == OP_OK) {
                 ui->elapsed_ms = 0;
                 ui->last_song_id = (pl->current != NULL) ? pl->current->id : -1;
+                ui->track_generation += 1U;
                 sync_sel_to_current(pl, ui);
                 ui_set_msg(ui, "next song", 0, now_ms);
             } else {
@@ -771,6 +863,7 @@ void ui_handle_key(MusicPlaylist *pl, UiState *ui, Key key, unsigned long long n
             if (st == OP_OK) {
                 ui->elapsed_ms = 0;
                 ui->last_song_id = (pl->current != NULL) ? pl->current->id : -1;
+                ui->track_generation += 1U;
                 sync_sel_to_current(pl, ui);
                 ui_set_msg(ui, "previous song", 0, now_ms);
             } else {

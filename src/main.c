@@ -1,3 +1,4 @@
+#include "audio.h"
 #include "playlist.h"
 
 #include <ctype.h>
@@ -84,7 +85,9 @@ static void print_player_banner(const MusicPlaylist *pl) {
                pos,
                pl->count,
                playlist_repeat_mode_str(pl->repeat_mode));
-        printf(" Playing : \"%s\" - %s (%s)\n", curr->title, curr->artist, dur_buf);
+        printf(" Playing : \"%s\" - %s (%s) [%s]\n",
+               curr->title, curr->artist, dur_buf,
+               (curr->file_path[0] != '\0') ? audio_backend_name() : "timer only");
         printf(" Links   : Prev <- [\"%s\"]  |  Next -> [\"%s\"]\n",
                curr->prev->title, curr->next->title);
         printf(" Queue   : %d / %d songs | Total Duration: %s\n",
@@ -193,25 +196,69 @@ static void handle_add_song(MusicPlaylist *pl) {
 
     char title[MAX_TITLE_LEN];
     char artist[MAX_ARTIST_LEN];
+    char file_path[MAX_PATH_LEN];
     if (!read_line("Song Title : ", title, sizeof(title)) ||
         !read_line("Artist     : ", artist, sizeof(artist))) {
         printf("\n[!] Failed to read input.\n");
         return;
     }
 
+    file_path[0] = '\0';
+    if (!read_line("Audio File (optional, Enter to skip): ", file_path, sizeof(file_path))) {
+        file_path[0] = '\0';
+    }
+    /* Trim surrounding quotes if dragged into terminal */
+    size_t flen = strlen(file_path);
+    while (flen > 0 && isspace((unsigned char)file_path[flen - 1])) {
+        file_path[--flen] = '\0';
+    }
+    char *fp_start = file_path;
+    while (*fp_start != '\0' && isspace((unsigned char)*fp_start)) {
+        ++fp_start;
+    }
+    flen = strlen(fp_start);
+    if (flen >= 2 && ((fp_start[0] == '"' && fp_start[flen - 1] == '"') ||
+                      (fp_start[0] == '\'' && fp_start[flen - 1] == '\''))) {
+        fp_start[flen - 1] = '\0';
+        ++fp_start;
+    }
+
+    int probed_sec = (fp_start[0] != '\0') ? audio_probe_duration(fp_start) : -1;
     int duration_sec = 0;
-    if (!read_int("Duration (seconds, > 0): ", &duration_sec)) {
+    if (probed_sec > 0) {
+        char dur_line[64];
+        char prompt[96];
+        snprintf(prompt, sizeof(prompt), "Duration (seconds, Enter for detected %ds): ", probed_sec);
+        if (!read_line(prompt, dur_line, sizeof(dur_line))) {
+            printf("\n[!] Failed to read duration.\n");
+            return;
+        }
+        char *p = dur_line;
+        while (*p != '\0' && isspace((unsigned char)*p)) ++p;
+        if (*p == '\0') {
+            duration_sec = probed_sec;
+        } else {
+            char *endp = NULL;
+            long v = strtol(p, &endp, 10);
+            while (endp && *endp != '\0' && isspace((unsigned char)*endp)) ++endp;
+            if (endp == p || *endp != '\0' || v <= 0 || v > INT_MAX) {
+                printf("\n[!] Invalid numeric duration.\n");
+                return;
+            }
+            duration_sec = (int)v;
+        }
+    } else if (!read_int("Duration (seconds, > 0): ", &duration_sec)) {
         printf("\n[!] Invalid numeric duration.\n");
         return;
     }
 
     OpStatus status = OP_INVALID_INPUT;
     if (sub_choice == 1) {
-        status = playlist_add_at_end(pl, title, artist, duration_sec);
+        status = playlist_add_at_end_with_file(pl, title, artist, duration_sec, fp_start);
     } else if (sub_choice == 2) {
-        status = playlist_add_at_beginning(pl, title, artist, duration_sec);
+        status = playlist_add_at_beginning_with_file(pl, title, artist, duration_sec, fp_start);
     } else if (sub_choice == 3) {
-        status = playlist_add_after_current(pl, title, artist, duration_sec);
+        status = playlist_add_after_current_with_file(pl, title, artist, duration_sec, fp_start);
     } else {
         char pos_prompt[64];
         snprintf(pos_prompt, sizeof(pos_prompt), "Position (1 to %d): ", pl->count + 1);
@@ -220,7 +267,7 @@ static void handle_add_song(MusicPlaylist *pl) {
             printf("\n[!] Invalid numeric position.\n");
             return;
         }
-        status = playlist_add_at_position(pl, title, artist, duration_sec, pos);
+        status = playlist_add_at_position_with_file(pl, title, artist, duration_sec, fp_start, pos);
     }
 
     printf("\n%s %s\n", (status == OP_OK ? "[+]" : "[!]"), playlist_status_msg(status));
@@ -277,10 +324,10 @@ static void handle_delete_song(MusicPlaylist *pl) {
     printf("\n%s %s\n", (status == OP_OK ? "[+]" : "[!]"), playlist_status_msg(status));
 }
 
-static void handle_search_and_play(MusicPlaylist *pl) {
+static bool handle_search_and_play(MusicPlaylist *pl) {
     if (playlist_is_empty(pl)) {
         printf("\n[!] %s\n", playlist_status_msg(OP_EMPTY_PLAYLIST));
-        return;
+        return false;
     }
 
     printf("\nSearch & Play by:\n");
@@ -291,7 +338,7 @@ static void handle_search_and_play(MusicPlaylist *pl) {
     int sub_choice = 0;
     if (!read_int("Enter choice: ", &sub_choice) || sub_choice < 1 || sub_choice > 3) {
         printf("\n[!] Invalid search option.\n");
-        return;
+        return false;
     }
 
     OpStatus status = OP_INVALID_INPUT;
@@ -299,7 +346,7 @@ static void handle_search_and_play(MusicPlaylist *pl) {
         char title[MAX_TITLE_LEN];
         if (!read_line("Enter Song Title: ", title, sizeof(title))) {
             printf("\n[!] Failed to read title.\n");
-            return;
+            return false;
         }
         status = playlist_play_by_title(pl, title);
     } else if (sub_choice == 2) {
@@ -308,7 +355,7 @@ static void handle_search_and_play(MusicPlaylist *pl) {
         int pos = 0;
         if (!read_int(pos_prompt, &pos)) {
             printf("\n[!] Invalid numeric position.\n");
-            return;
+            return false;
         }
         status = playlist_play_by_position(pl, pos);
     } else {
@@ -317,12 +364,13 @@ static void handle_search_and_play(MusicPlaylist *pl) {
         if (!read_line("Enter Song Title : ", title, sizeof(title)) ||
             !read_line("Enter Artist     : ", artist, sizeof(artist))) {
             printf("\n[!] Failed to read input.\n");
-            return;
+            return false;
         }
         status = playlist_play_by_title_and_artist(pl, title, artist);
     }
 
     printf("\n%s %s\n", (status == OP_OK ? "[+]" : "[!]"), playlist_status_msg(status));
+    return (status == OP_OK);
 }
 
 static void handle_move_song(MusicPlaylist *pl) {
@@ -348,30 +396,29 @@ static void handle_move_song(MusicPlaylist *pl) {
 }
 
 static void load_sample_playlist(MusicPlaylist *pl) {
-    typedef struct {
-        const char *title;
-        const char *artist;
-        int duration;
-    } SampleTrack;
-
-    const SampleTrack samples[6] = {
-        {"Blinding Lights", "The Weeknd", 200},
-        {"Bohemian Rhapsody", "Queen", 354},
-        {"Levitating", "Dua Lipa", 203},
-        {"Starboy", "The Weeknd", 230},
-        {"Hotel California", "Eagles", 391},
-        {"Midnight City", "M83", 243}
-    };
+    audio_ensure_sample_wavs("samples");
 
     int added = 0;
-    for (int i = 0; i < 6; ++i) {
-        if (playlist_add_at_end(pl, samples[i].title, samples[i].artist, samples[i].duration) == OP_OK) {
+    for (int i = 0; i < AUDIO_SAMPLE_COUNT; ++i) {
+        const char *title = NULL;
+        const char *artist = NULL;
+        int dur = 0;
+        char path[MAX_PATH_LEN];
+        audio_get_sample_info(i, "samples", &title, &artist, &dur, path, sizeof(path));
+
+        const char *attach_path = NULL;
+        FILE *fp = fopen(path, "rb");
+        if (fp != NULL) {
+            fclose(fp);
+            attach_path = path;
+        }
+        if (playlist_add_at_end_with_file(pl, title, artist, dur, attach_path) == OP_OK) {
             ++added;
         }
     }
 
     if (added > 0) {
-        printf("\n[+] Loaded %d sample song(s) into the playlist.\n", added);
+        printf("\n[+] Loaded %d sample song(s) with audio into the playlist.\n", added);
     } else {
         printf("\n[!] No sample songs added (playlist may already contain them or be full).\n");
     }
@@ -382,9 +429,27 @@ int main(void) {
 
     MusicPlaylist playlist;
     playlist_init(&playlist, DEFAULT_MAX_CAPACITY);
+    audio_init();
+
+    AudioSync audio_sync;
+    audio_sync_init(&audio_sync);
+    unsigned int track_generation = 0;
 
     int choice = -1;
     while (true) {
+        if (playlist.playback_state == STATE_PLAYING && playlist.current != NULL &&
+            playlist.current->file_path[0] != '\0' && audio_poll_finished()) {
+            OpStatus adv = playlist_next_song(&playlist);
+            if (adv == OP_AT_BOUNDARY) {
+                playlist_stop(&playlist);
+                printf("\n[*] End of queue reached.\n");
+            } else if (adv == OP_OK) {
+                track_generation += 1U;
+            }
+            char err_buf[128];
+            audio_sync_update(&audio_sync, &playlist, track_generation, err_buf, sizeof(err_buf));
+        }
+
         print_player_banner(&playlist);
         print_menu();
 
@@ -416,6 +481,7 @@ int main(void) {
             case 3: {
                 OpStatus st = playlist_next_song(&playlist);
                 if (st == OP_OK) {
+                    track_generation += 1U;
                     printf("\n[+] Moved to next song.\n");
                 } else {
                     printf("\n[!] %s\n", playlist_status_msg(st));
@@ -425,6 +491,7 @@ int main(void) {
             case 4: {
                 OpStatus st = playlist_prev_song(&playlist);
                 if (st == OP_OK) {
+                    track_generation += 1U;
                     printf("\n[+] Moved to previous song.\n");
                 } else {
                     printf("\n[!] %s\n", playlist_status_msg(st));
@@ -443,7 +510,9 @@ int main(void) {
                 handle_delete_song(&playlist);
                 break;
             case 8:
-                handle_search_and_play(&playlist);
+                if (handle_search_and_play(&playlist)) {
+                    track_generation += 1U;
+                }
                 break;
             case 9:
                 handle_move_song(&playlist);
@@ -489,8 +558,15 @@ int main(void) {
                 printf("\n[!] Unknown option. Please choose between 0 and 14.\n");
                 break;
         }
+
+        char err_buf[128];
+        if (audio_sync_update(&audio_sync, &playlist, track_generation, err_buf, sizeof(err_buf)) != 0 &&
+            err_buf[0] != '\0') {
+            printf("[!] Audio warning: %s (falling back to timer-only)\n", err_buf);
+        }
     }
 
+    audio_shutdown();
     playlist_destroy(&playlist);
     return 0;
 }
