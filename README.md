@@ -1,9 +1,9 @@
 # MUSIC PLAYER
 
-```
-╭─●──○──○──○──○──○─╮
-╰──────────────────╯
-```
+<!-- BANNER: save your banner as docs/banner.png and it will appear here. -->
+<p align="center">
+  <img src="docs/banner.png" alt="MUSIC PLAYER, a quiet terminal music player" width="100%">
+</p>
 
 a quiet terminal music player, built on a circular doubly linked list.
 
